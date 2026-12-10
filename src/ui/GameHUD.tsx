@@ -1,0 +1,310 @@
+import { Heart, RotateCcw, ShieldAlert, Sparkles, Sword, Volume2, VolumeX, Wrench } from 'lucide-react';
+import { MAX_ULTIMATE_ENERGY } from '../core/index.ts';
+
+export interface HudSnapshot {
+  status: 'playing' | 'cleared' | 'gameover';
+  hp: number;
+  maxHp: number;
+  energy: number;
+  weaponLevel: number;
+  ultimateLevel: number;
+  overdriveTimer: number;
+  score: number;
+  distance: number;
+  combo: number;
+  progressRatio: number | null;
+}
+
+interface GameHUDProps {
+  hud: HudSnapshot;
+  muted: boolean;
+  returnToEditor?: boolean;
+  onToggleMute: () => void;
+  onRetry: () => void;
+  onBack: () => void;
+}
+
+export function GameHUD({
+  hud,
+  muted,
+  returnToEditor,
+  onToggleMute,
+  onRetry,
+  onBack,
+}: GameHUDProps) {
+  const ultReady = hud.energy >= MAX_ULTIMATE_ENERGY;
+
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        inset: 0,
+        pointerEvents: 'none',
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'space-between',
+        padding: '16px 20px',
+        fontFamily: 'system-ui, -apple-system, sans-serif',
+      }}
+    >
+      {/* 頂部 HUD */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
+        {/* 左側：血量、雙軌等級、大招條 */}
+        <div
+          style={{
+            background: 'rgba(9, 13, 22, 0.78)',
+            border: '1px solid rgba(56, 189, 248, 0.35)',
+            borderRadius: 10,
+            padding: '10px 14px',
+            minWidth: 260,
+            backdropFilter: 'blur(6px)',
+          }}
+        >
+          {/* HP */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+            {Array.from({ length: hud.maxHp }).map((_, i) => (
+              <Heart
+                key={i}
+                size={18}
+                fill={i < hud.hp ? '#f43f5e' : 'transparent'}
+                color={i < hud.hp ? '#fb7185' : '#475569'}
+              />
+            ))}
+            {hud.overdriveTimer > 0 && (
+              <span
+                style={{
+                  marginLeft: 8,
+                  fontSize: 11,
+                  fontWeight: 700,
+                  color: '#facc15',
+                  background: 'rgba(168, 85, 247, 0.35)',
+                  padding: '2px 6px',
+                  borderRadius: 4,
+                }}
+              >
+                OVERDRIVE {hud.overdriveTimer.toFixed(1)}s
+              </span>
+            )}
+          </div>
+
+          {/* 雙軌等級 */}
+          <div style={{ display: 'flex', gap: 14, fontSize: 12, marginBottom: 8 }}>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#22d3ee', fontWeight: 600 }}>
+              <Sword size={14} /> 武器 Lv.{hud.weaponLevel}
+            </span>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#c084fc', fontWeight: 600 }}>
+              <Sparkles size={14} /> 奧義 Lv.{hud.ultimateLevel}
+            </span>
+          </div>
+
+          {/* 大招能量條 */}
+          <div style={{ position: 'relative', height: 12, background: '#1e293b', borderRadius: 6, overflow: 'hidden' }}>
+            <div
+              style={{
+                width: `${Math.min(100, (hud.energy / MAX_ULTIMATE_ENERGY) * 100)}%`,
+                height: '100%',
+                background: ultReady
+                  ? 'linear-gradient(90deg, #a855f7, #facc15)'
+                  : 'linear-gradient(90deg, #0284c7, #a855f7)',
+                transition: 'width 60ms linear',
+              }}
+            />
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, marginTop: 4, color: '#94a3b8' }}>
+            <span>大招能量</span>
+            <span style={{ color: ultReady ? '#facc15' : '#cbd5e1', fontWeight: ultReady ? 700 : 400 }}>
+              {ultReady ? 'READY [K / X]' : `${Math.floor(hud.energy)}%`}
+            </span>
+          </div>
+        </div>
+
+        {/* 中間：關卡進度條 */}
+        {hud.progressRatio !== null && (
+          <div
+            style={{
+              flex: 1,
+              maxWidth: 320,
+              background: 'rgba(9, 13, 22, 0.78)',
+              border: '1px solid rgba(148, 163, 184, 0.25)',
+              borderRadius: 10,
+              padding: '8px 14px',
+            }}
+          >
+            <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 4, display: 'flex', justifyContent: 'space-between' }}>
+              <span>關卡進度</span>
+              <span>{Math.floor(hud.progressRatio * 100)}%</span>
+            </div>
+            <div style={{ height: 6, background: '#1e293b', borderRadius: 3, overflow: 'hidden' }}>
+              <div
+                style={{
+                  width: `${Math.min(100, hud.progressRatio * 100)}%`,
+                  height: '100%',
+                  background: '#34d399',
+                }}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* 右側：分數、距離、Combo 與控制鈕 */}
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+          <div
+            style={{
+              background: 'rgba(9, 13, 22, 0.78)',
+              border: '1px solid rgba(56, 189, 248, 0.35)',
+              borderRadius: 10,
+              padding: '10px 14px',
+              textAlign: 'right',
+              minWidth: 150,
+            }}
+          >
+            <div style={{ fontSize: 20, fontWeight: 800, color: '#f8fafc', fontVariantNumeric: 'tabular-nums' }}>
+              {hud.score.toLocaleString()}
+            </div>
+            <div style={{ fontSize: 12, color: '#94a3b8' }}>{Math.floor(hud.distance)} m</div>
+            {hud.combo >= 2 && (
+              <div style={{ marginTop: 4, fontSize: 13, fontWeight: 800, color: '#facc15' }}>
+                {hud.combo} COMBO
+              </div>
+            )}
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, pointerEvents: 'auto' }}>
+            <button
+              type="button"
+              onClick={onToggleMute}
+              title={muted ? '開啟音效' : '靜音'}
+              style={{
+                background: 'rgba(15, 23, 42, 0.85)',
+                border: '1px solid #334155',
+                color: '#e2e8f0',
+                borderRadius: 8,
+                padding: 8,
+                cursor: 'pointer',
+              }}
+            >
+              {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+            </button>
+            <button
+              type="button"
+              onClick={onBack}
+              style={{
+                background: 'rgba(15, 23, 42, 0.85)',
+                border: '1px solid #334155',
+                color: '#e2e8f0',
+                borderRadius: 8,
+                padding: '6px 10px',
+                fontSize: 12,
+                cursor: 'pointer',
+              }}
+            >
+              {returnToEditor ? '返回編輯' : '選單'}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* 底部操作提示 */}
+      {hud.status === 'playing' && (
+        <div
+          style={{
+            alignSelf: 'center',
+            fontSize: 12,
+            color: 'rgba(203, 213, 225, 0.72)',
+            background: 'rgba(9, 13, 22, 0.6)',
+            padding: '5px 14px',
+            borderRadius: 999,
+          }}
+        >
+          [Space / W] 跳躍・二段跳 ｜ [S + Space] 穿落平台 ｜ [J / Z / 左鍵] 斬擊 ｜ [K / X / 右鍵] 大招
+        </div>
+      )}
+
+      {/* 結算畫面 */}
+      {hud.status !== 'playing' && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            background: 'rgba(5, 8, 15, 0.78)',
+            display: 'grid',
+            placeItems: 'center',
+            pointerEvents: 'auto',
+            backdropFilter: 'blur(4px)',
+          }}
+        >
+          <div
+            style={{
+              background: '#0f172a',
+              border: `2px solid ${hud.status === 'cleared' ? '#34d399' : '#f43f5e'}`,
+              borderRadius: 16,
+              padding: '28px 36px',
+              textAlign: 'center',
+              minWidth: 320,
+              boxShadow: '0 20px 50px rgba(0,0,0,0.6)',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 10 }}>
+              {hud.status === 'cleared' ? (
+                <Sparkles size={40} color="#34d399" />
+              ) : (
+                <ShieldAlert size={40} color="#f43f5e" />
+              )}
+            </div>
+            <h2 style={{ margin: '0 0 8px', fontSize: 26, color: '#f8fafc' }}>
+              {hud.status === 'cleared' ? 'STAGE CLEAR!' : 'GAME OVER'}
+            </h2>
+            <p style={{ margin: '0 0 20px', color: '#94a3b8', fontSize: 14 }}>
+              分數：<strong style={{ color: '#facc15' }}>{hud.score.toLocaleString()}</strong> ｜ 推進距離：
+              <strong style={{ color: '#38bdf8' }}>{Math.floor(hud.distance)} m</strong>
+            </p>
+            <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
+              <button
+                type="button"
+                onClick={onRetry}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '10px 18px',
+                  borderRadius: 8,
+                  border: 'none',
+                  background: '#00f0ff',
+                  color: '#090d16',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                <RotateCcw size={16} /> 再來一次
+              </button>
+              <button
+                type="button"
+                onClick={onBack}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '10px 18px',
+                  borderRadius: 8,
+                  border: '1px solid #334155',
+                  background: '#1e293b',
+                  color: '#f8fafc',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                {returnToEditor ? (
+                  <>
+                    <Wrench size={16} /> 返回編輯器
+                  </>
+                ) : (
+                  '返回選單'
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

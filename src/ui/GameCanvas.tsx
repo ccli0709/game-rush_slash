@@ -1,0 +1,242 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { FIXED_DT } from '../core/index.ts';
+import {
+  createEndlessSimulation,
+  createStageSimulation,
+  stepSimulation,
+  type PlayerInput,
+  type SimulationState,
+} from '../engine/index.ts';
+import { PixiStage } from '../renderer/PixiStage.ts';
+import { SynthAudio } from '../renderer/SynthAudio.ts';
+import { useGameStore } from '../store/gameStore.ts';
+import { GameHUD, type HudSnapshot } from './GameHUD.tsx';
+
+function extractHud(sim: SimulationState): HudSnapshot {
+  const progressRatio =
+    sim.mode === 'stage' && sim.goalX !== undefined && sim.goalX > sim.startX
+      ? Math.max(0, Math.min(1, (sim.player.x - sim.startX) / (sim.goalX - sim.startX)))
+      : null;
+
+  return {
+    status: sim.status,
+    hp: sim.player.hp,
+    maxHp: sim.player.maxHp,
+    energy: sim.player.energy,
+    weaponLevel: sim.player.weaponLevel,
+    ultimateLevel: sim.player.ultimateLevel,
+    overdriveTimer: sim.player.overdriveTimer,
+    score: sim.score,
+    distance: sim.distance,
+    combo: sim.combo,
+    progressRatio,
+  };
+}
+
+export function GameCanvas() {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const project = useGameStore((s) => s.project);
+  const playConfig = useGameStore((s) => s.playConfig);
+  const muted = useGameStore((s) => s.muted);
+  const toggleMute = useGameStore((s) => s.toggleMute);
+  const backToMenu = useGameStore((s) => s.backToMenu);
+  const openEditor = useGameStore((s) => s.openEditor);
+  const updateEndlessHighScore = useGameStore((s) => s.updateEndlessHighScore);
+
+  const [runKey, setRunKey] = useState(0);
+  const [hud, setHud] = useState<HudSnapshot>({
+    status: 'playing',
+    hp: 5,
+    maxHp: 5,
+    energy: 0,
+    weaponLevel: 1,
+    ultimateLevel: 1,
+    overdriveTimer: 0,
+    score: 0,
+    distance: 0,
+    combo: 0,
+    progressRatio: 0,
+  });
+
+  const audioRef = useRef<SynthAudio | null>(null);
+  if (!audioRef.current) {
+    audioRef.current = new SynthAudio();
+  }
+
+  useEffect(() => {
+    audioRef.current?.setMuted(muted);
+  }, [muted]);
+
+  const handleBack = useCallback(() => {
+    if (playConfig.returnToEditor) {
+      openEditor();
+    } else {
+      backToMenu();
+    }
+  }, [playConfig.returnToEditor, openEditor, backToMenu]);
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+
+    const stageData =
+      project.stages.find((s) => s.id === playConfig.stageId) ?? project.stages[0];
+
+    const pixi = new PixiStage();
+    let sim: SimulationState;
+    if (playConfig.mode === 'endless' || !stageData) {
+      sim = createEndlessSimulation(project.chunks);
+    } else {
+      sim = createStageSimulation(stageData, { startX: playConfig.startX });
+    }
+
+    setHud(extractHud(sim));
+
+    const held = {
+      jump: false,
+      down: false,
+    };
+    const queued = {
+      jump: false,
+      attack: false,
+      ultimate: false,
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat) return;
+      switch (e.code) {
+        case 'Space':
+        case 'KeyW':
+        case 'ArrowUp':
+          e.preventDefault();
+          held.jump = true;
+          queued.jump = true;
+          break;
+        case 'KeyS':
+        case 'ArrowDown':
+          held.down = true;
+          break;
+        case 'KeyJ':
+        case 'KeyZ':
+          queued.attack = true;
+          break;
+        case 'KeyK':
+        case 'KeyX':
+          queued.ultimate = true;
+          break;
+        case 'Escape':
+          handleBack();
+          break;
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      switch (e.code) {
+        case 'Space':
+        case 'KeyW':
+        case 'ArrowUp':
+          held.jump = false;
+          break;
+        case 'KeyS':
+        case 'ArrowDown':
+          held.down = false;
+          break;
+      }
+    };
+
+    const onMouseDown = (e: MouseEvent) => {
+      if ((e.target as HTMLElement)?.closest('button')) return;
+      if (e.button === 0) queued.attack = true;
+      if (e.button === 2) queued.ultimate = true;
+    };
+
+    const onContextMenu = (e: MouseEvent) => {
+      e.preventDefault();
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    host.addEventListener('mousedown', onMouseDown);
+    host.addEventListener('contextmenu', onContextMenu);
+
+    let rafId = 0;
+    let disposed = false;
+    let lastTime = performance.now();
+    let accumulator = 0;
+    let recordedHigh = false;
+
+    void pixi.mount(host, stageData?.theme).then(() => {
+      if (disposed) return;
+
+      const loop = (now: number) => {
+        if (disposed) return;
+        const frameDt = Math.min(0.1, (now - lastTime) / 1000);
+        lastTime = now;
+        accumulator += frameDt;
+
+        const vp = pixi.getViewportSize();
+        sim.viewportWidth = vp.width;
+        sim.viewportHeight = vp.height;
+
+        let stepped = false;
+        while (accumulator >= FIXED_DT) {
+          const input: PlayerInput = {
+            jumpHeld: held.jump,
+            jumpPressed: queued.jump,
+            downHeld: held.down,
+            attackPressed: queued.attack,
+            ultimatePressed: queued.ultimate,
+          };
+          queued.jump = false;
+          queued.attack = false;
+          queued.ultimate = false;
+
+          stepSimulation(sim, input);
+          audioRef.current?.playEvents(sim.events);
+          pixi.render(sim, FIXED_DT);
+
+          accumulator -= FIXED_DT;
+          stepped = true;
+        }
+
+        if (!stepped) {
+          pixi.render(sim, 0);
+        } else {
+          setHud(extractHud(sim));
+          if (sim.mode === 'endless' && sim.status === 'gameover' && !recordedHigh) {
+            recordedHigh = true;
+            updateEndlessHighScore(sim.score);
+          }
+        }
+
+        rafId = requestAnimationFrame(loop);
+      };
+
+      rafId = requestAnimationFrame(loop);
+    });
+
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      host.removeEventListener('mousedown', onMouseDown);
+      host.removeEventListener('contextmenu', onContextMenu);
+      pixi.destroy();
+    };
+  }, [project, playConfig, runKey, handleBack, updateEndlessHighScore]);
+
+  return (
+    <div style={{ position: 'relative', width: '100vw', height: '100vh', overflow: 'hidden' }}>
+      <div ref={hostRef} style={{ width: '100%', height: '100%' }} />
+      <GameHUD
+        hud={hud}
+        muted={muted}
+        returnToEditor={playConfig.returnToEditor}
+        onToggleMute={toggleMute}
+        onRetry={() => setRunKey((k) => k + 1)}
+        onBack={handleBack}
+      />
+    </div>
+  );
+}
