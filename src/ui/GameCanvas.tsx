@@ -62,6 +62,7 @@ export function GameCanvas() {
   if (!audioRef.current) {
     audioRef.current = new SynthAudio();
   }
+  const queuedUltimateRef = useRef(false);
 
   useEffect(() => {
     audioRef.current?.setMuted(muted);
@@ -101,6 +102,8 @@ export function GameCanvas() {
       attack: false,
       ultimate: false,
     };
+    const jumpTouchIds = new Set<number>();
+    let lastTouchAt = 0;
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.repeat) return;
@@ -145,9 +148,37 @@ export function GameCanvas() {
     };
 
     const onMouseDown = (e: MouseEvent) => {
+      if (Date.now() - lastTouchAt < 500) return;
       if ((e.target as HTMLElement)?.closest('button')) return;
       if (e.button === 0) queued.attack = true;
       if (e.button === 2) queued.ultimate = true;
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if ((e.target as HTMLElement)?.closest('button')) return;
+      e.preventDefault();
+      lastTouchAt = Date.now();
+      const halfWidth = window.innerWidth / 2;
+
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        const touch = e.changedTouches[i];
+        if (touch.clientX < halfWidth) {
+          jumpTouchIds.add(touch.identifier);
+          held.jump = true;
+          queued.jump = true;
+        } else {
+          queued.attack = true;
+        }
+      }
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        jumpTouchIds.delete(e.changedTouches[i].identifier);
+      }
+      if (jumpTouchIds.size === 0) {
+        held.jump = false;
+      }
     };
 
     const onContextMenu = (e: MouseEvent) => {
@@ -157,6 +188,9 @@ export function GameCanvas() {
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     host.addEventListener('mousedown', onMouseDown);
+    host.addEventListener('touchstart', onTouchStart, { passive: false });
+    host.addEventListener('touchend', onTouchEnd);
+    host.addEventListener('touchcancel', onTouchEnd);
     host.addEventListener('contextmenu', onContextMenu);
 
     let rafId = 0;
@@ -185,11 +219,12 @@ export function GameCanvas() {
             jumpPressed: queued.jump,
             downHeld: held.down,
             attackPressed: queued.attack,
-            ultimatePressed: queued.ultimate,
+            ultimatePressed: queued.ultimate || queuedUltimateRef.current,
           };
           queued.jump = false;
           queued.attack = false;
           queued.ultimate = false;
+          queuedUltimateRef.current = false;
 
           stepSimulation(sim, input);
           audioRef.current?.playEvents(sim.events);
@@ -221,19 +256,35 @@ export function GameCanvas() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       host.removeEventListener('mousedown', onMouseDown);
+      host.removeEventListener('touchstart', onTouchStart);
+      host.removeEventListener('touchend', onTouchEnd);
+      host.removeEventListener('touchcancel', onTouchEnd);
       host.removeEventListener('contextmenu', onContextMenu);
       pixi.destroy();
     };
   }, [project, playConfig, runKey, handleBack, updateEndlessHighScore]);
 
   return (
-    <div style={{ position: 'relative', width: '100vw', height: '100vh', overflow: 'hidden' }}>
+    <div
+      style={{
+        position: 'relative',
+        width: '100vw',
+        height: '100vh',
+        overflow: 'hidden',
+        touchAction: 'none',
+        userSelect: 'none',
+        WebkitUserSelect: 'none',
+      }}
+    >
       <div ref={hostRef} style={{ width: '100%', height: '100%' }} />
       <GameHUD
         hud={hud}
         muted={muted}
         returnToEditor={playConfig.returnToEditor}
         onToggleMute={toggleMute}
+        onUltimate={() => {
+          queuedUltimateRef.current = true;
+        }}
         onRetry={() => setRunKey((k) => k + 1)}
         onBack={handleBack}
       />

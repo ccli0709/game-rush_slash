@@ -1,4 +1,4 @@
-import { Heart, RotateCcw, ShieldAlert, Sparkles, Sword, Volume2, VolumeX, Wrench } from 'lucide-react';
+import { Flame, Heart, RotateCcw, ShieldAlert, Sparkles, Sword, Volume2, VolumeX, Wrench } from 'lucide-react';
 import { MAX_ULTIMATE_ENERGY } from '../core/index.ts';
 
 export interface HudSnapshot {
@@ -20,6 +20,7 @@ interface GameHUDProps {
   muted: boolean;
   returnToEditor?: boolean;
   onToggleMute: () => void;
+  onUltimate: () => void;
   onRetry: () => void;
   onBack: () => void;
 }
@@ -29,6 +30,7 @@ export function GameHUD({
   muted,
   returnToEditor,
   onToggleMute,
+  onUltimate,
   onRetry,
   onBack,
 }: GameHUDProps) {
@@ -169,37 +171,73 @@ export function GameHUD({
             )}
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, pointerEvents: 'auto' }}>
-            <button
-              type="button"
-              onClick={onToggleMute}
-              title={muted ? '開啟音效' : '靜音'}
-              style={{
-                background: 'rgba(15, 23, 42, 0.85)',
-                border: '1px solid #334155',
-                color: '#e2e8f0',
-                borderRadius: 8,
-                padding: 8,
-                cursor: 'pointer',
-              }}
-            >
-              {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
-            </button>
-            <button
-              type="button"
-              onClick={onBack}
-              style={{
-                background: 'rgba(15, 23, 42, 0.85)',
-                border: '1px solid #334155',
-                color: '#e2e8f0',
-                borderRadius: 8,
-                padding: '6px 10px',
-                fontSize: 12,
-                cursor: 'pointer',
-              }}
-            >
-              {returnToEditor ? '返回編輯' : '選單'}
-            </button>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, pointerEvents: 'auto', alignItems: 'flex-end' }}>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <button
+                type="button"
+                onClick={onToggleMute}
+                title={muted ? '開啟音效' : '靜音'}
+                style={{
+                  background: 'rgba(15, 23, 42, 0.85)',
+                  border: '1px solid #334155',
+                  color: '#e2e8f0',
+                  borderRadius: 8,
+                  padding: 8,
+                  cursor: 'pointer',
+                }}
+              >
+                {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+              </button>
+              <button
+                type="button"
+                onClick={onBack}
+                style={{
+                  background: 'rgba(15, 23, 42, 0.85)',
+                  border: '1px solid #334155',
+                  color: '#e2e8f0',
+                  borderRadius: 8,
+                  padding: '6px 10px',
+                  fontSize: 12,
+                  cursor: 'pointer',
+                }}
+              >
+                {returnToEditor ? '返回編輯' : '選單'}
+              </button>
+            </div>
+
+            {hud.status === 'playing' && (
+              <button
+                type="button"
+                disabled={!ultReady}
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  if (ultReady) onUltimate();
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                  minWidth: 96,
+                  padding: '10px 14px',
+                  borderRadius: 12,
+                  border: ultReady ? '2px solid #facc15' : '1px solid #334155',
+                  background: ultReady
+                    ? 'linear-gradient(135deg, #9333ea, #eab308)'
+                    : 'rgba(15, 23, 42, 0.72)',
+                  color: ultReady ? '#ffffff' : '#64748b',
+                  fontWeight: 800,
+                  fontSize: 13,
+                  letterSpacing: '0.04em',
+                  cursor: ultReady ? 'pointer' : 'not-allowed',
+                  boxShadow: ultReady ? '0 0 18px rgba(250, 204, 21, 0.55)' : 'none',
+                  touchAction: 'manipulation',
+                }}
+              >
+                <Flame size={16} />
+                {ultReady ? '大招 ULT' : `${Math.floor(hud.energy)}%`}
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -216,7 +254,7 @@ export function GameHUD({
             borderRadius: 999,
           }}
         >
-          [Space / W] 跳躍・二段跳 ｜ [S + Space] 穿落平台 ｜ [J / Z / 左鍵] 斬擊 ｜ [K / X / 右鍵] 大招
+          [Space / W] 跳躍・[J / 左鍵] 斬擊・[K / 右鍵] 大招 ｜ 手機：左半跳躍・右半斬擊・右上大招
         </div>
       )}
 
