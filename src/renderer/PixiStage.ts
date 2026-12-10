@@ -126,8 +126,8 @@ export class PixiStage {
       shakeY = (Math.random() - 0.5) * 2 * this.shakeIntensity;
     }
 
-    // 垂直適配：基準世界高度 720px，依視窗比例微調縮放
-    const scale = Math.max(0.6, Math.min(1.35, viewH / 640));
+    // 垂直適配：基準世界高度 640px，依瀏覽器可視高度滿版縮放（相容手機橫向矮螢幕）
+    const scale = Math.max(0.45, Math.min(1.4, viewH / 640));
     this.worldContainer.scale.set(scale);
     this.worldContainer.position.set(-state.cameraX * scale + shakeX, shakeY);
 

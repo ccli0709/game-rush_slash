@@ -13,18 +13,19 @@ export function StageSelect() {
   return (
     <div
       style={{
-        minHeight: '100vh',
+        height: '100%',
+        overflowY: 'auto',
         background: 'radial-gradient(circle at 20% 20%, #172554 0%, #090d16 65%)',
         color: '#f8fafc',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
-        justifyContent: 'center',
         padding: 24,
+        boxSizing: 'border-box',
         fontFamily: 'system-ui, -apple-system, sans-serif',
       }}
     >
-      <div style={{ width: '100%', maxWidth: 820 }}>
+      <div style={{ width: '100%', maxWidth: 820, margin: 'auto 0' }}>
         {/* Header */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 28 }}>
           <div>

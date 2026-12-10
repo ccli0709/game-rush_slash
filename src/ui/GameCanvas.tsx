@@ -11,6 +11,7 @@ import { PixiStage } from '../renderer/PixiStage.ts';
 import { SynthAudio } from '../renderer/SynthAudio.ts';
 import { useGameStore } from '../store/gameStore.ts';
 import { GameHUD, type HudSnapshot } from './GameHUD.tsx';
+import { useViewportGuard } from './useViewportGuard.ts';
 
 function extractHud(sim: SimulationState): HudSnapshot {
   const progressRatio =
@@ -63,6 +64,9 @@ export function GameCanvas() {
     audioRef.current = new SynthAudio();
   }
   const queuedUltimateRef = useRef(false);
+  const { width: viewWidth, height: viewHeight, isPortraitBlocked } = useViewportGuard();
+  const pausedRef = useRef(isPortraitBlocked);
+  pausedRef.current = isPortraitBlocked;
 
   useEffect(() => {
     audioRef.current?.setMuted(muted);
@@ -204,6 +208,16 @@ export function GameCanvas() {
 
       const loop = (now: number) => {
         if (disposed) return;
+
+        // 直向鎖定時暫停模擬並重置時間基準，切回橫向時無縫續接
+        if (pausedRef.current) {
+          lastTime = now;
+          accumulator = 0;
+          pixi.render(sim, 0);
+          rafId = requestAnimationFrame(loop);
+          return;
+        }
+
         const frameDt = Math.min(0.1, (now - lastTime) / 1000);
         lastTime = now;
         accumulator += frameDt;
@@ -268,8 +282,8 @@ export function GameCanvas() {
     <div
       style={{
         position: 'relative',
-        width: '100vw',
-        height: '100vh',
+        width: `${viewWidth}px`,
+        height: `${viewHeight}px`,
         overflow: 'hidden',
         touchAction: 'none',
         userSelect: 'none',
