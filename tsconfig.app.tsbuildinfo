@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/core/constants.ts","./src/core/core.test.ts","./src/core/formulas.ts","./src/core/index.ts","./src/core/schemas/level.ts"],"version":"5.9.3"}
