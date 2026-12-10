@@ -1,0 +1,334 @@
+import {
+  BASE_RUN_SPEED,
+  calcEnergyGain,
+  COMBO_TIMEOUT_SEC,
+  ENERGY_ON_GEM,
+  ENERGY_ON_HIT,
+  ENERGY_ON_KILL,
+  ENERGY_ON_ULTIMATE_CORE,
+  FIXED_DT,
+  getUltimateStats,
+  getWeaponStats,
+  HITSTOP_KILL_FRAMES,
+  HITSTOP_LIGHT_FRAMES,
+  HITSTOP_ULTIMATE_FRAMES,
+  HURT_INVINCIBLE_SEC,
+  MAX_ULTIMATE_ENERGY,
+} from '../core/index.ts';
+import { rectsOverlap, type Rect } from './Physics.ts';
+import type { ActiveEnemy, PlayerInput, SimulationState, SlashWave } from './types.ts';
+
+function applyDamageToEnemy(
+  state: SimulationState,
+  enemy: ActiveEnemy,
+  damage: number,
+  fromUltimate: boolean,
+): void {
+  if (!enemy.alive) return;
+  enemy.hp -= damage;
+  const killed = enemy.hp <= 0;
+  if (killed) {
+    enemy.alive = false;
+    state.combo += 1;
+    state.comboTimer = COMBO_TIMEOUT_SEC;
+    state.score += 100 * Math.min(5, Math.max(1, state.combo));
+    if (!fromUltimate) {
+      const gain = calcEnergyGain(ENERGY_ON_KILL, state.combo, state.player.overdriveTimer > 0);
+      state.player.energy = Math.min(MAX_ULTIMATE_ENERGY, state.player.energy + gain);
+    }
+    state.hitstopFrames = Math.max(state.hitstopFrames, HITSTOP_KILL_FRAMES);
+  } else {
+    state.comboTimer = COMBO_TIMEOUT_SEC;
+    state.score += 20;
+    if (!fromUltimate) {
+      const gain = calcEnergyGain(ENERGY_ON_HIT, state.combo, state.player.overdriveTimer > 0);
+      state.player.energy = Math.min(MAX_ULTIMATE_ENERGY, state.player.energy + gain);
+    }
+    state.hitstopFrames = Math.max(state.hitstopFrames, HITSTOP_LIGHT_FRAMES);
+  }
+
+  state.events.push({
+    type: 'hit_enemy',
+    enemyId: enemy.id,
+    damage,
+    killed,
+    x: enemy.x + enemy.width / 2,
+    y: enemy.y + enemy.height / 2,
+  });
+}
+
+function spawnSlashWaves(state: SimulationState, count: number, damage: number, canDestroyProjectiles: boolean): void {
+  const { player } = state;
+  const baseSpeed = BASE_RUN_SPEED * 2.4;
+  for (let i = 0; i < count; i++) {
+    const offsetY = count === 2 ? (i === 0 ? -12 : 12) : 0;
+    const wave: SlashWave = {
+      id: `wave-${state.nextEntitySeq++}`,
+      x: player.x + player.width,
+      y: player.y + 4 + offsetY,
+      vx: baseSpeed,
+      vy: 0,
+      width: 28,
+      height: 36,
+      damage: Math.round(damage * 0.75),
+      canDestroyProjectiles,
+      ttl: 0.55,
+      hitIds: [],
+    };
+    state.slashWaves.push(wave);
+  }
+}
+
+export function stepCombat(state: SimulationState, input: PlayerInput): void {
+  const dt = FIXED_DT;
+  const { player } = state;
+
+  // 1. 計時器遞減
+  player.attackCooldown = Math.max(0, player.attackCooldown - dt);
+  player.attackAnimTimer = Math.max(0, player.attackAnimTimer - dt);
+  player.invincibleTimer = Math.max(0, player.invincibleTimer - dt);
+  player.dashTimer = Math.max(0, player.dashTimer - dt);
+  player.overdriveTimer = Math.max(0, player.overdriveTimer - dt);
+
+  if (state.comboTimer > 0) {
+    state.comboTimer = Math.max(0, state.comboTimer - dt);
+    if (state.comboTimer === 0) {
+      state.combo = 0;
+    }
+  }
+
+  // 2. 大招觸發
+  if (input.ultimatePressed && player.energy >= MAX_ULTIMATE_ENERGY) {
+    const ult = getUltimateStats(player.ultimateLevel);
+    player.energy = 0;
+    player.dashTimer = 0.24;
+    player.invincibleTimer = Math.max(player.invincibleTimer, ult.invincibleSec);
+    state.hitstopFrames = Math.max(state.hitstopFrames, HITSTOP_ULTIMATE_FRAMES);
+
+    if (ult.clearsProjectiles) {
+      state.projectiles = [];
+    }
+
+    if (ult.fullScreenSlash) {
+      const screenLeft = state.cameraX - 40;
+      const screenRight = state.cameraX + state.viewportWidth + 80;
+      for (const enemy of state.enemies) {
+        if (!enemy.alive) continue;
+        if (enemy.x + enemy.width >= screenLeft && enemy.x <= screenRight) {
+          applyDamageToEnemy(state, enemy, ult.dashDamage, true);
+        }
+      }
+    }
+
+    if (ult.overdriveDurationSec > 0) {
+      player.overdriveTimer = ult.overdriveDurationSec;
+    }
+
+    state.events.push({
+      type: 'ultimate',
+      kind: ult.kind,
+      x: player.x + player.width / 2,
+      y: player.y + player.height / 2,
+    });
+  }
+
+  // 3. 大招衝刺路徑斬殺（適用於 Lv.1 瞬閃居合及所有等級的衝刺本體）
+  if (player.dashTimer > 0) {
+    const ult = getUltimateStats(player.ultimateLevel);
+    const dashHitbox: Rect = {
+      x: player.x - 10,
+      y: player.y - 12,
+      width: player.width + 64,
+      height: player.height + 24,
+    };
+    for (const enemy of state.enemies) {
+      if (enemy.alive && rectsOverlap(dashHitbox, enemy)) {
+        applyDamageToEnemy(state, enemy, ult.dashDamage, true);
+      }
+    }
+  }
+
+  // 4. 一般攻擊
+  if (input.attackPressed && player.attackCooldown <= 0) {
+    const baseWeapon = getWeaponStats(player.weaponLevel);
+    const overdrive = player.overdriveTimer > 0;
+    const waveCount = overdrive ? Math.max(1, baseWeapon.waveCount) : baseWeapon.waveCount;
+    const canDestroyProj = overdrive || baseWeapon.canDestroyProjectiles;
+
+    player.attackCooldown = baseWeapon.cooldownSec;
+    player.attackAnimTimer = 0.16;
+    player.comboStep = (player.comboStep + 1) % Math.max(1, baseWeapon.comboHits);
+
+    const slashBox: Rect = {
+      x: player.x + player.width * 0.5,
+      y: player.y + player.height / 2 - baseWeapon.reachHeight / 2,
+      width: baseWeapon.reachWidth,
+      height: baseWeapon.reachHeight,
+    };
+
+    state.events.push({
+      type: 'attack',
+      level: baseWeapon.level,
+      x: slashBox.x,
+      y: slashBox.y,
+      width: slashBox.width,
+      height: slashBox.height,
+    });
+
+    for (const enemy of state.enemies) {
+      if (enemy.alive && rectsOverlap(slashBox, enemy)) {
+        applyDamageToEnemy(state, enemy, baseWeapon.damage, false);
+      }
+    }
+
+    if (canDestroyProj) {
+      state.projectiles = state.projectiles.filter((proj) => {
+        const projRect: Rect = {
+          x: proj.x - proj.radius,
+          y: proj.y - proj.radius,
+          width: proj.radius * 2,
+          height: proj.radius * 2,
+        };
+        return !rectsOverlap(slashBox, projRect);
+      });
+    }
+
+    if (waveCount > 0) {
+      spawnSlashWaves(state, waveCount, baseWeapon.damage, canDestroyProj);
+    }
+  }
+
+  // 5. 劍氣波移動與碰撞
+  for (const wave of state.slashWaves) {
+    wave.x += wave.vx * dt;
+    wave.y += wave.vy * dt;
+    wave.ttl -= dt;
+
+    for (const enemy of state.enemies) {
+      if (!enemy.alive || wave.hitIds.includes(enemy.id)) continue;
+      if (rectsOverlap(wave, enemy)) {
+        wave.hitIds.push(enemy.id);
+        applyDamageToEnemy(state, enemy, wave.damage, false);
+      }
+    }
+
+    if (wave.canDestroyProjectiles) {
+      state.projectiles = state.projectiles.filter((proj) => {
+        const projRect: Rect = {
+          x: proj.x - proj.radius,
+          y: proj.y - proj.radius,
+          width: proj.radius * 2,
+          height: proj.radius * 2,
+        };
+        return !rectsOverlap(wave, projRect);
+      });
+    }
+  }
+  state.slashWaves = state.slashWaves.filter((w) => w.ttl > 0);
+
+  // 6. 寶物拾取
+  for (const treasure of state.treasures) {
+    if (treasure.collected) continue;
+    if (rectsOverlap(player, treasure)) {
+      treasure.collected = true;
+      switch (treasure.kind) {
+        case 'weapon_core':
+          player.weaponLevel += 1;
+          state.score += 250;
+          break;
+        case 'ultimate_core': {
+          player.ultimateLevel += 1;
+          const gain = calcEnergyGain(
+            ENERGY_ON_ULTIMATE_CORE,
+            state.combo,
+            player.overdriveTimer > 0,
+          );
+          player.energy = Math.min(MAX_ULTIMATE_ENERGY, player.energy + gain);
+          state.score += 250;
+          break;
+        }
+        case 'heal':
+          player.hp = Math.min(player.maxHp, player.hp + 1);
+          state.score += 100;
+          break;
+        case 'gem': {
+          const gain = calcEnergyGain(ENERGY_ON_GEM, state.combo, player.overdriveTimer > 0);
+          player.energy = Math.min(MAX_ULTIMATE_ENERGY, player.energy + gain);
+          state.score += 50;
+          break;
+        }
+      }
+      state.events.push({
+        type: 'collect_treasure',
+        kind: treasure.kind,
+        x: treasure.x,
+        y: treasure.y,
+      });
+    }
+  }
+
+  // 7. 玩家受傷判定
+  if (player.invincibleTimer <= 0 && player.dashTimer <= 0) {
+    let hit = false;
+
+    for (const enemy of state.enemies) {
+      if (enemy.alive && rectsOverlap(player, enemy)) {
+        hit = true;
+        break;
+      }
+    }
+
+    if (!hit) {
+      for (const hazard of state.hazards) {
+        const hazardRect: Rect = {
+          x: hazard.x + 4,
+          y: hazard.y + 4,
+          width: Math.max(8, hazard.width - 8),
+          height: 20,
+        };
+        if (rectsOverlap(player, hazardRect)) {
+          hit = true;
+          break;
+        }
+      }
+    }
+
+    if (!hit) {
+      for (let i = 0; i < state.projectiles.length; i++) {
+        const proj = state.projectiles[i];
+        const projRect: Rect = {
+          x: proj.x - proj.radius,
+          y: proj.y - proj.radius,
+          width: proj.radius * 2,
+          height: proj.radius * 2,
+        };
+        if (rectsOverlap(player, projRect)) {
+          hit = true;
+          state.projectiles.splice(i, 1);
+          break;
+        }
+      }
+    }
+
+    if (hit) {
+      player.hp = Math.max(0, player.hp - 1);
+      player.invincibleTimer = HURT_INVINCIBLE_SEC;
+      state.combo = 0;
+      state.comboTimer = 0;
+      state.events.push({
+        type: 'player_hurt',
+        hp: player.hp,
+        x: player.x + player.width / 2,
+        y: player.y + player.height / 2,
+      });
+      if (player.hp <= 0) {
+        state.status = 'gameover';
+        state.events.push({
+          type: 'game_over',
+          score: state.score,
+          distance: Math.floor(state.distance),
+        });
+      }
+    }
+  }
+}
