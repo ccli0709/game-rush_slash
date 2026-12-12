@@ -45,6 +45,7 @@ export function GameCanvas() {
   const updateEndlessHighScore = useGameStore((s) => s.updateEndlessHighScore);
 
   const [runKey, setRunKey] = useState(0);
+  const [paused, setPaused] = useState(false);
   const [hud, setHud] = useState<HudSnapshot>({
     status: 'playing',
     hp: 5,
@@ -64,9 +65,16 @@ export function GameCanvas() {
     audioRef.current = new SynthAudio();
   }
   const queuedUltimateRef = useRef(false);
-  const { width: viewWidth, height: viewHeight, isPortraitBlocked } = useViewportGuard();
-  const pausedRef = useRef(isPortraitBlocked);
-  pausedRef.current = isPortraitBlocked;
+  const { width: viewWidth, height: viewHeight, isMobile, isPortraitBlocked } = useViewportGuard();
+  const pausedRef = useRef(isPortraitBlocked || paused);
+  pausedRef.current = isPortraitBlocked || paused;
+  const statusRef = useRef(hud.status);
+  statusRef.current = hud.status;
+
+  const togglePause = useCallback(() => {
+    if (statusRef.current !== 'playing' || isPortraitBlocked) return;
+    setPaused((p) => !p);
+  }, [isPortraitBlocked]);
 
   useEffect(() => {
     audioRef.current?.setMuted(muted);
@@ -115,20 +123,28 @@ export function GameCanvas() {
         case 'Space':
         case 'KeyW':
         case 'ArrowUp':
+          if (pausedRef.current) return;
           e.preventDefault();
           held.jump = true;
           queued.jump = true;
           break;
         case 'KeyS':
         case 'ArrowDown':
+          if (pausedRef.current) return;
           held.down = true;
           break;
         case 'KeyJ':
-        case 'KeyZ':
+          if (pausedRef.current) return;
           queued.attack = true;
+          break;
+        case 'KeyZ':
+          if (sim.status === 'playing' && !isPortraitBlocked) {
+            setPaused((prev) => !prev);
+          }
           break;
         case 'KeyK':
         case 'KeyX':
+          if (pausedRef.current) return;
           queued.ultimate = true;
           break;
         case 'Escape':
@@ -152,6 +168,7 @@ export function GameCanvas() {
     };
 
     const onMouseDown = (e: MouseEvent) => {
+      if (pausedRef.current) return;
       if (Date.now() - lastTouchAt < 500) return;
       if ((e.target as HTMLElement)?.closest('button')) return;
       if (e.button === 0) queued.attack = true;
@@ -159,6 +176,7 @@ export function GameCanvas() {
     };
 
     const onTouchStart = (e: TouchEvent) => {
+      if (pausedRef.current) return;
       if ((e.target as HTMLElement)?.closest('button')) return;
       e.preventDefault();
       lastTouchAt = Date.now();
@@ -203,7 +221,11 @@ export function GameCanvas() {
     let accumulator = 0;
     let recordedHigh = false;
 
-    void pixi.mount(host, stageData?.theme).then(() => {
+    const prevBgTheme = useGameStore.getState().lastBgTheme;
+  const targetBgTheme = stageData?.theme.bgTheme ?? 'night_bamboo';
+  useGameStore.getState().setLastBgTheme(targetBgTheme);
+
+  void pixi.mount(host, stageData?.theme, project.textures, prevBgTheme).then(() => {
       if (disposed) return;
 
       const loop = (now: number) => {
@@ -276,7 +298,7 @@ export function GameCanvas() {
       host.removeEventListener('contextmenu', onContextMenu);
       pixi.destroy();
     };
-  }, [project, playConfig, runKey, handleBack, updateEndlessHighScore]);
+  }, [project, playConfig, runKey, handleBack, updateEndlessHighScore, isPortraitBlocked]);
 
   return (
     <div
@@ -294,13 +316,24 @@ export function GameCanvas() {
       <GameHUD
         hud={hud}
         muted={muted}
+        paused={paused}
+        isMobile={isMobile}
         returnToEditor={playConfig.returnToEditor}
         onToggleMute={toggleMute}
+        onTogglePause={togglePause}
         onUltimate={() => {
-          queuedUltimateRef.current = true;
+          if (!pausedRef.current) {
+            queuedUltimateRef.current = true;
+          }
         }}
-        onRetry={() => setRunKey((k) => k + 1)}
-        onBack={handleBack}
+        onRetry={() => {
+          setPaused(false);
+          setRunKey((k) => k + 1);
+        }}
+        onBack={() => {
+          setPaused(false);
+          handleBack();
+        }}
       />
     </div>
   );

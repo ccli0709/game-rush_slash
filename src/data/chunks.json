@@ -3,20 +3,67 @@
     "id": "chunk-flat-1",
     "name": "基礎雙平台",
     "mode": "chunk",
+    "chunkMeta": {
+      "width": 800,
+      "entryY": 440,
+      "exitY": 440,
+      "difficulty": 1
+    },
     "spawnY": 380,
-    "chunkMeta": { "width": 800, "entryY": 440, "exitY": 440, "difficulty": 1 },
-    "theme": { "bgColor": "#090d16", "accentColor": "#00f0ff" },
+    "theme": {
+      "bgColor": "#090d16",
+      "accentColor": "#00f0ff",
+      "bgTheme": "night_bamboo"
+    },
     "platforms": [
-      { "id": "p1", "x": 0, "y": 440, "width": 360, "height": 48, "type": "solid" },
-      { "id": "p2", "x": 440, "y": 440, "width": 360, "height": 48, "type": "solid" },
-      { "id": "p3", "x": 260, "y": 330, "width": 220, "height": 18, "type": "oneway" }
+      {
+        "id": "p1",
+        "x": 0,
+        "y": 440,
+        "width": 360,
+        "height": 48,
+        "type": "solid"
+      },
+      {
+        "id": "p2",
+        "x": 440,
+        "y": 440,
+        "width": 360,
+        "height": 48,
+        "type": "solid"
+      },
+      {
+        "id": "p3",
+        "x": 260,
+        "y": 330,
+        "width": 220,
+        "height": 18,
+        "type": "oneway"
+      }
     ],
     "enemies": [
-      { "id": "e1", "kind": "walker", "x": 600, "y": 404, "hp": 12, "patrolRange": 80 }
+      {
+        "id": "e1",
+        "kind": "walker",
+        "x": 600,
+        "y": 404,
+        "hp": 12,
+        "patrolRange": 80
+      }
     ],
     "treasures": [
-      { "id": "t1", "kind": "gem", "x": 350, "y": 290 },
-      { "id": "t2", "kind": "weapon_core", "x": 540, "y": 396 }
+      {
+        "id": "t1",
+        "kind": "gem",
+        "x": 350,
+        "y": 290
+      },
+      {
+        "id": "t2",
+        "kind": "weapon_core",
+        "x": 540,
+        "y": 396
+      }
     ],
     "hazards": []
   },
@@ -24,20 +71,67 @@
     "id": "chunk-step-1",
     "name": "階梯單向跳台",
     "mode": "chunk",
+    "chunkMeta": {
+      "width": 760,
+      "entryY": 440,
+      "exitY": 440,
+      "difficulty": 1
+    },
     "spawnY": 380,
-    "chunkMeta": { "width": 760, "entryY": 440, "exitY": 440, "difficulty": 1 },
-    "theme": { "bgColor": "#090d16", "accentColor": "#00f0ff" },
+    "theme": {
+      "bgColor": "#090d16",
+      "accentColor": "#00f0ff",
+      "bgTheme": "sunny_mountain"
+    },
     "platforms": [
-      { "id": "p1", "x": 0, "y": 440, "width": 760, "height": 48, "type": "solid" },
-      { "id": "p2", "x": 160, "y": 352, "width": 160, "height": 18, "type": "oneway" },
-      { "id": "p3", "x": 384, "y": 288, "width": 180, "height": 18, "type": "oneway" }
+      {
+        "id": "p1",
+        "x": 0,
+        "y": 440,
+        "width": 760,
+        "height": 48,
+        "type": "solid"
+      },
+      {
+        "id": "p2",
+        "x": 160,
+        "y": 352,
+        "width": 160,
+        "height": 18,
+        "type": "oneway"
+      },
+      {
+        "id": "p3",
+        "x": 384,
+        "y": 288,
+        "width": 180,
+        "height": 18,
+        "type": "oneway"
+      }
     ],
     "enemies": [
-      { "id": "e1", "kind": "walker", "x": 460, "y": 404, "hp": 12, "patrolRange": 70 }
+      {
+        "id": "e1",
+        "kind": "walker",
+        "x": 460,
+        "y": 404,
+        "hp": 12,
+        "patrolRange": 70
+      }
     ],
     "treasures": [
-      { "id": "t1", "kind": "gem", "x": 224, "y": 312 },
-      { "id": "t2", "kind": "gem", "x": 448, "y": 248 }
+      {
+        "id": "t1",
+        "kind": "gem",
+        "x": 224,
+        "y": 312
+      },
+      {
+        "id": "t2",
+        "kind": "gem",
+        "x": 448,
+        "y": 248
+      }
     ],
     "hazards": []
   },
@@ -45,20 +139,69 @@
     "id": "chunk-sky-2",
     "name": "空中跳台陣",
     "mode": "chunk",
+    "chunkMeta": {
+      "width": 860,
+      "entryY": 440,
+      "exitY": 380,
+      "difficulty": 2
+    },
     "spawnY": 380,
-    "chunkMeta": { "width": 860, "entryY": 440, "exitY": 380, "difficulty": 2 },
-    "theme": { "bgColor": "#090d16", "accentColor": "#00f0ff" },
+    "theme": {
+      "bgColor": "#090d16",
+      "accentColor": "#00f0ff",
+      "bgTheme": "ruined_castle"
+    },
     "platforms": [
-      { "id": "p1", "x": 0, "y": 440, "width": 240, "height": 48, "type": "solid" },
-      { "id": "p2", "x": 320, "y": 370, "width": 220, "height": 20, "type": "oneway" },
-      { "id": "p3", "x": 610, "y": 380, "width": 250, "height": 48, "type": "solid" }
+      {
+        "id": "p1",
+        "x": 0,
+        "y": 440,
+        "width": 240,
+        "height": 48,
+        "type": "solid"
+      },
+      {
+        "id": "p2",
+        "x": 320,
+        "y": 370,
+        "width": 220,
+        "height": 20,
+        "type": "oneway"
+      },
+      {
+        "id": "p3",
+        "x": 610,
+        "y": 380,
+        "width": 250,
+        "height": 48,
+        "type": "solid"
+      }
     ],
     "enemies": [
-      { "id": "e1", "kind": "flyer", "x": 460, "y": 260, "hp": 14, "patrolRange": 0 },
-      { "id": "e2", "kind": "walker", "x": 740, "y": 344, "hp": 16, "patrolRange": 60 }
+      {
+        "id": "e1",
+        "kind": "flyer",
+        "x": 460,
+        "y": 260,
+        "hp": 14,
+        "patrolRange": 0
+      },
+      {
+        "id": "e2",
+        "kind": "walker",
+        "x": 740,
+        "y": 344,
+        "hp": 16,
+        "patrolRange": 60
+      }
     ],
     "treasures": [
-      { "id": "t1", "kind": "ultimate_core", "x": 420, "y": 326 }
+      {
+        "id": "t1",
+        "kind": "ultimate_core",
+        "x": 420,
+        "y": 326
+      }
     ],
     "hazards": []
   },
@@ -66,95 +209,338 @@
     "id": "chunk-loot-2",
     "name": "寶物衝刺走廊",
     "mode": "chunk",
+    "chunkMeta": {
+      "width": 820,
+      "entryY": 380,
+      "exitY": 380,
+      "difficulty": 2
+    },
     "spawnY": 380,
-    "chunkMeta": { "width": 820, "entryY": 380, "exitY": 380, "difficulty": 2 },
-    "theme": { "bgColor": "#090d16", "accentColor": "#00f0ff" },
+    "theme": {
+      "bgColor": "#090d16",
+      "accentColor": "#00f0ff",
+      "bgTheme": "night_bamboo"
+    },
     "platforms": [
-      { "id": "p1", "x": 0, "y": 380, "width": 820, "height": 48, "type": "solid" },
-      { "id": "p2", "x": 220, "y": 272, "width": 280, "height": 18, "type": "oneway" }
+      {
+        "id": "p1",
+        "x": 0,
+        "y": 380,
+        "width": 820,
+        "height": 48,
+        "type": "solid"
+      },
+      {
+        "id": "p2",
+        "x": 220,
+        "y": 272,
+        "width": 280,
+        "height": 18,
+        "type": "oneway"
+      }
     ],
     "enemies": [
-      { "id": "e1", "kind": "walker", "x": 580, "y": 344, "hp": 14, "patrolRange": 90 }
+      {
+        "id": "e1",
+        "kind": "walker",
+        "x": 580,
+        "y": 344,
+        "hp": 14,
+        "patrolRange": 90
+      }
     ],
     "treasures": [
-      { "id": "t1", "kind": "gem", "x": 260, "y": 232 },
-      { "id": "t2", "kind": "weapon_core", "x": 350, "y": 232 },
-      { "id": "t3", "kind": "gem", "x": 440, "y": 232 },
-      { "id": "t4", "kind": "heal", "x": 710, "y": 336 }
+      {
+        "id": "t1",
+        "kind": "gem",
+        "x": 260,
+        "y": 232
+      },
+      {
+        "id": "t2",
+        "kind": "weapon_core",
+        "x": 350,
+        "y": 232
+      },
+      {
+        "id": "t3",
+        "kind": "gem",
+        "x": 440,
+        "y": 232
+      },
+      {
+        "id": "t4",
+        "kind": "heal",
+        "x": 710,
+        "y": 336
+      }
     ],
     "hazards": [
-      { "id": "h1", "kind": "spike", "x": 320, "y": 360, "width": 48 }
+      {
+        "id": "h1",
+        "kind": "spike",
+        "x": 320,
+        "y": 360,
+        "width": 48
+      }
     ]
   },
   {
     "id": "chunk-rush-3",
     "name": "尖刺衝鋒廊道",
     "mode": "chunk",
+    "chunkMeta": {
+      "width": 920,
+      "entryY": 380,
+      "exitY": 440,
+      "difficulty": 3
+    },
     "spawnY": 380,
-    "chunkMeta": { "width": 920, "entryY": 380, "exitY": 440, "difficulty": 3 },
-    "theme": { "bgColor": "#090d16", "accentColor": "#00f0ff" },
+    "theme": {
+      "bgColor": "#090d16",
+      "accentColor": "#00f0ff",
+      "bgTheme": "night_bamboo"
+    },
     "platforms": [
-      { "id": "p1", "x": 0, "y": 380, "width": 280, "height": 48, "type": "solid" },
-      { "id": "p2", "x": 360, "y": 440, "width": 560, "height": 48, "type": "solid" },
-      { "id": "p3", "x": 520, "y": 320, "width": 200, "height": 18, "type": "oneway" }
+      {
+        "id": "p1",
+        "x": 0,
+        "y": 380,
+        "width": 280,
+        "height": 48,
+        "type": "solid"
+      },
+      {
+        "id": "p2",
+        "x": 360,
+        "y": 440,
+        "width": 560,
+        "height": 48,
+        "type": "solid"
+      },
+      {
+        "id": "p3",
+        "x": 520,
+        "y": 320,
+        "width": 200,
+        "height": 18,
+        "type": "oneway"
+      }
     ],
     "enemies": [
-      { "id": "e1", "kind": "charger", "x": 780, "y": 404, "hp": 20, "patrolRange": 0 },
-      { "id": "e2", "kind": "turret", "x": 620, "y": 282, "hp": 22, "patrolRange": 0 }
+      {
+        "id": "e1",
+        "kind": "charger",
+        "x": 780,
+        "y": 404,
+        "hp": 20,
+        "patrolRange": 0
+      },
+      {
+        "id": "e2",
+        "kind": "turret",
+        "x": 620,
+        "y": 282,
+        "hp": 22,
+        "patrolRange": 0
+      }
     ],
     "treasures": [
-      { "id": "t1", "kind": "weapon_core", "x": 590, "y": 276 },
-      { "id": "t2", "kind": "heal", "x": 840, "y": 396 }
+      {
+        "id": "t1",
+        "kind": "weapon_core",
+        "x": 590,
+        "y": 276
+      },
+      {
+        "id": "t2",
+        "kind": "heal",
+        "x": 840,
+        "y": 396
+      }
     ],
     "hazards": [
-      { "id": "h1", "kind": "spike", "x": 460, "y": 420, "width": 64 }
+      {
+        "id": "h1",
+        "kind": "spike",
+        "x": 460,
+        "y": 420,
+        "width": 64
+      }
     ]
   },
   {
     "id": "chunk-turret-4",
     "name": "雙層砲台陣地",
     "mode": "chunk",
+    "chunkMeta": {
+      "width": 900,
+      "entryY": 440,
+      "exitY": 440,
+      "difficulty": 4
+    },
     "spawnY": 380,
-    "chunkMeta": { "width": 900, "entryY": 440, "exitY": 440, "difficulty": 4 },
-    "theme": { "bgColor": "#090d16", "accentColor": "#00f0ff" },
+    "theme": {
+      "bgColor": "#090d16",
+      "accentColor": "#00f0ff",
+      "bgTheme": "night_bamboo"
+    },
     "platforms": [
-      { "id": "p1", "x": 0, "y": 440, "width": 900, "height": 48, "type": "solid" },
-      { "id": "p2", "x": 260, "y": 330, "width": 320, "height": 18, "type": "oneway" }
+      {
+        "id": "p1",
+        "x": 0,
+        "y": 440,
+        "width": 900,
+        "height": 48,
+        "type": "solid"
+      },
+      {
+        "id": "p2",
+        "x": 260,
+        "y": 330,
+        "width": 320,
+        "height": 18,
+        "type": "oneway"
+      }
     ],
     "enemies": [
-      { "id": "e1", "kind": "turret", "x": 480, "y": 292, "hp": 24, "patrolRange": 0 },
-      { "id": "e2", "kind": "charger", "x": 760, "y": 404, "hp": 24, "patrolRange": 0 },
-      { "id": "e3", "kind": "flyer", "x": 650, "y": 230, "hp": 18, "patrolRange": 0 }
+      {
+        "id": "e1",
+        "kind": "turret",
+        "x": 480,
+        "y": 292,
+        "hp": 24,
+        "patrolRange": 0
+      },
+      {
+        "id": "e2",
+        "kind": "charger",
+        "x": 760,
+        "y": 404,
+        "hp": 24,
+        "patrolRange": 0
+      },
+      {
+        "id": "e3",
+        "kind": "flyer",
+        "x": 650,
+        "y": 230,
+        "hp": 18,
+        "patrolRange": 0
+      }
     ],
     "treasures": [
-      { "id": "t1", "kind": "ultimate_core", "x": 380, "y": 286 },
-      { "id": "t2", "kind": "gem", "x": 700, "y": 396 }
+      {
+        "id": "t1",
+        "kind": "ultimate_core",
+        "x": 380,
+        "y": 286
+      },
+      {
+        "id": "t2",
+        "kind": "gem",
+        "x": 700,
+        "y": 396
+      }
     ],
     "hazards": [
-      { "id": "h1", "kind": "spike", "x": 280, "y": 420, "width": 64 },
-      { "id": "h2", "kind": "spike", "x": 600, "y": 420, "width": 64 }
+      {
+        "id": "h1",
+        "kind": "spike",
+        "x": 280,
+        "y": 420,
+        "width": 64
+      },
+      {
+        "id": "h2",
+        "kind": "spike",
+        "x": 600,
+        "y": 420,
+        "width": 64
+      }
     ]
   },
   {
     "id": "chunk-swarm-4",
     "name": "空中無人機群",
     "mode": "chunk",
+    "chunkMeta": {
+      "width": 880,
+      "entryY": 440,
+      "exitY": 380,
+      "difficulty": 4
+    },
     "spawnY": 380,
-    "chunkMeta": { "width": 880, "entryY": 440, "exitY": 380, "difficulty": 4 },
-    "theme": { "bgColor": "#090d16", "accentColor": "#00f0ff" },
+    "theme": {
+      "bgColor": "#090d16",
+      "accentColor": "#00f0ff",
+      "bgTheme": "ruined_castle"
+    },
     "platforms": [
-      { "id": "p1", "x": 0, "y": 440, "width": 260, "height": 48, "type": "solid" },
-      { "id": "p2", "x": 320, "y": 384, "width": 220, "height": 18, "type": "oneway" },
-      { "id": "p3", "x": 600, "y": 380, "width": 280, "height": 48, "type": "solid" }
+      {
+        "id": "p1",
+        "x": 0,
+        "y": 440,
+        "width": 260,
+        "height": 48,
+        "type": "solid"
+      },
+      {
+        "id": "p2",
+        "x": 320,
+        "y": 384,
+        "width": 220,
+        "height": 18,
+        "type": "oneway"
+      },
+      {
+        "id": "p3",
+        "x": 600,
+        "y": 380,
+        "width": 280,
+        "height": 48,
+        "type": "solid"
+      }
     ],
     "enemies": [
-      { "id": "e1", "kind": "flyer", "x": 240, "y": 290, "hp": 16, "patrolRange": 0 },
-      { "id": "e2", "kind": "flyer", "x": 450, "y": 250, "hp": 18, "patrolRange": 0 },
-      { "id": "e3", "kind": "flyer", "x": 680, "y": 270, "hp": 20, "patrolRange": 0 }
+      {
+        "id": "e1",
+        "kind": "flyer",
+        "x": 240,
+        "y": 290,
+        "hp": 16,
+        "patrolRange": 0
+      },
+      {
+        "id": "e2",
+        "kind": "flyer",
+        "x": 450,
+        "y": 250,
+        "hp": 18,
+        "patrolRange": 0
+      },
+      {
+        "id": "e3",
+        "kind": "flyer",
+        "x": 680,
+        "y": 270,
+        "hp": 20,
+        "patrolRange": 0
+      }
     ],
     "treasures": [
-      { "id": "t1", "kind": "weapon_core", "x": 410, "y": 340 },
-      { "id": "t2", "kind": "gem", "x": 740, "y": 336 }
+      {
+        "id": "t1",
+        "kind": "weapon_core",
+        "x": 410,
+        "y": 340
+      },
+      {
+        "id": "t2",
+        "kind": "gem",
+        "x": 740,
+        "y": 336
+      }
     ],
     "hazards": []
   },
@@ -162,27 +548,107 @@
     "id": "chunk-gauntlet-5",
     "name": "極限終局試煉",
     "mode": "chunk",
+    "chunkMeta": {
+      "width": 960,
+      "entryY": 380,
+      "exitY": 440,
+      "difficulty": 5
+    },
     "spawnY": 380,
-    "chunkMeta": { "width": 960, "entryY": 380, "exitY": 440, "difficulty": 5 },
-    "theme": { "bgColor": "#090d16", "accentColor": "#a855f7" },
+    "theme": {
+      "bgColor": "#090d16",
+      "accentColor": "#a855f7",
+      "bgTheme": "night_bamboo"
+    },
     "platforms": [
-      { "id": "p1", "x": 0, "y": 380, "width": 300, "height": 48, "type": "solid" },
-      { "id": "p2", "x": 360, "y": 440, "width": 600, "height": 48, "type": "solid" },
-      { "id": "p3", "x": 460, "y": 312, "width": 280, "height": 18, "type": "oneway" }
+      {
+        "id": "p1",
+        "x": 0,
+        "y": 380,
+        "width": 300,
+        "height": 48,
+        "type": "solid"
+      },
+      {
+        "id": "p2",
+        "x": 360,
+        "y": 440,
+        "width": 600,
+        "height": 48,
+        "type": "solid"
+      },
+      {
+        "id": "p3",
+        "x": 460,
+        "y": 312,
+        "width": 280,
+        "height": 18,
+        "type": "oneway"
+      }
     ],
     "enemies": [
-      { "id": "e1", "kind": "charger", "x": 580, "y": 404, "hp": 28, "patrolRange": 0 },
-      { "id": "e2", "kind": "turret", "x": 640, "y": 274, "hp": 30, "patrolRange": 0 },
-      { "id": "e3", "kind": "charger", "x": 860, "y": 404, "hp": 30, "patrolRange": 0 },
-      { "id": "e4", "kind": "flyer", "x": 780, "y": 240, "hp": 24, "patrolRange": 0 }
+      {
+        "id": "e1",
+        "kind": "charger",
+        "x": 580,
+        "y": 404,
+        "hp": 28,
+        "patrolRange": 0
+      },
+      {
+        "id": "e2",
+        "kind": "turret",
+        "x": 640,
+        "y": 274,
+        "hp": 30,
+        "patrolRange": 0
+      },
+      {
+        "id": "e3",
+        "kind": "charger",
+        "x": 860,
+        "y": 404,
+        "hp": 30,
+        "patrolRange": 0
+      },
+      {
+        "id": "e4",
+        "kind": "flyer",
+        "x": 780,
+        "y": 240,
+        "hp": 24,
+        "patrolRange": 0
+      }
     ],
     "treasures": [
-      { "id": "t1", "kind": "ultimate_core", "x": 540, "y": 268 },
-      { "id": "t2", "kind": "heal", "x": 900, "y": 396 }
+      {
+        "id": "t1",
+        "kind": "ultimate_core",
+        "x": 540,
+        "y": 268
+      },
+      {
+        "id": "t2",
+        "kind": "heal",
+        "x": 900,
+        "y": 396
+      }
     ],
     "hazards": [
-      { "id": "h1", "kind": "spike", "x": 420, "y": 420, "width": 64 },
-      { "id": "h2", "kind": "spike", "x": 700, "y": 420, "width": 64 }
+      {
+        "id": "h1",
+        "kind": "spike",
+        "x": 420,
+        "y": 420,
+        "width": 64
+      },
+      {
+        "id": "h2",
+        "kind": "spike",
+        "x": 700,
+        "y": 420,
+        "width": 64
+      }
     ]
   }
 ]

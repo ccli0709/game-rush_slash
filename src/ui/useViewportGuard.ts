@@ -3,12 +3,13 @@ import { useEffect, useState } from 'react';
 export interface ViewportState {
   width: number;
   height: number;
+  isMobile: boolean;
   isPortraitBlocked: boolean;
 }
 
 function detectMobilePortrait(): ViewportState {
   if (typeof window === 'undefined') {
-    return { width: 1280, height: 720, isPortraitBlocked: false };
+    return { width: 1280, height: 720, isMobile: false, isPortraitBlocked: false };
   }
 
   const vv = window.visualViewport;
@@ -24,6 +25,7 @@ function detectMobilePortrait(): ViewportState {
   return {
     width,
     height,
+    isMobile: isTouchDevice,
     isPortraitBlocked: isTouchDevice && isPortrait,
   };
 }

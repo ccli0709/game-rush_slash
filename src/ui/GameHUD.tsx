@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Flame, Heart, RotateCcw, ShieldAlert, Sparkles, Sword, Volume2, VolumeX, Wrench } from 'lucide-react';
+import { Flame, Heart, Pause, Play, RotateCcw, ShieldAlert, Sparkles, Sword, Volume2, VolumeX, Wrench } from 'lucide-react';
 import { MAX_ULTIMATE_ENERGY } from '../core/index.ts';
 
 function computeClearRank(hp: number, maxHp: number, score: number): { rank: string; color: string } {
@@ -40,8 +40,11 @@ export interface HudSnapshot {
 interface GameHUDProps {
   hud: HudSnapshot;
   muted: boolean;
+  paused?: boolean;
+  isMobile?: boolean;
   returnToEditor?: boolean;
   onToggleMute: () => void;
+  onTogglePause: () => void;
   onUltimate: () => void;
   onRetry: () => void;
   onBack: () => void;
@@ -50,8 +53,11 @@ interface GameHUDProps {
 export function GameHUD({
   hud,
   muted,
+  paused = false,
+  isMobile = false,
   returnToEditor,
   onToggleMute,
+  onTogglePause,
   onUltimate,
   onRetry,
   onBack,
@@ -100,17 +106,18 @@ export function GameHUD({
     >
       {/* 頂部 HUD */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
-        {/* 左側：血量、雙軌等級、大招條 */}
-        <div
-          style={{
-            background: 'rgba(9, 13, 22, 0.78)',
-            border: '1px solid rgba(56, 189, 248, 0.35)',
-            borderRadius: 10,
-            padding: '10px 14px',
-            minWidth: 260,
-            backdropFilter: 'blur(6px)',
-          }}
-        >
+        {/* 左側：狀態視窗（上）+ 暫停按鈕（下），皆靠齊左上 */}
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8 }}>
+          <div
+            style={{
+              background: 'rgba(9, 13, 22, 0.78)',
+              border: '1px solid rgba(56, 189, 248, 0.35)',
+              borderRadius: 10,
+              padding: '10px 14px',
+              minWidth: 220,
+              backdropFilter: 'blur(6px)',
+            }}
+          >
           {/* HP */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
             {Array.from({ length: hud.maxHp }).map((_, i) => (
@@ -167,6 +174,36 @@ export function GameHUD({
               {ultReady ? 'READY [K / X]' : `${Math.floor(hud.energy)}%`}
             </span>
           </div>
+          </div>
+
+          {hud.status === 'playing' && (
+            <button
+              type="button"
+              onClick={onTogglePause}
+              title={paused ? '繼續遊戲 (Z)' : '暫停遊戲 (Z)'}
+              style={{
+                pointerEvents: 'auto',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+                padding: '7px 12px',
+                borderRadius: 10,
+                border: paused ? '1px solid #facc15' : '1px solid rgba(56, 189, 248, 0.4)',
+                background: paused ? 'rgba(250, 204, 21, 0.18)' : 'rgba(9, 13, 22, 0.82)',
+                color: paused ? '#facc15' : '#e2e8f0',
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: 'pointer',
+                backdropFilter: 'blur(6px)',
+                touchAction: 'manipulation',
+              }}
+            >
+              {paused ? <Play size={15} /> : <Pause size={15} />}
+              <span>{paused ? '繼續' : '暫停'}</span>
+              {!isMobile && <span style={{ fontSize: 10, opacity: 0.75 }}>[Z]</span>}
+            </button>
+          )}
         </div>
 
         {/* 中間：關卡進度條 */}
@@ -315,8 +352,8 @@ export function GameHUD({
         </div>
       )}
 
-      {/* 底部操作提示 */}
-      {hud.status === 'playing' && (
+      {/* 底部操作提示（手機模式隱藏） */}
+      {hud.status === 'playing' && !isMobile && (
         <div
           style={{
             alignSelf: 'center',
@@ -327,7 +364,94 @@ export function GameHUD({
             borderRadius: 999,
           }}
         >
-          [Space / W] 跳躍・[J / 左鍵] 斬擊・[K / 右鍵] 大招 ｜ 手機：左半跳躍・右半斬擊・右上大招
+          [Space / W] 跳躍・二段跳 ｜ [S + Space] 穿落平台 ｜ [J / 左鍵] 斬擊 ｜ [K / X / 右鍵] 大招 ｜ [Z] 暫停
+        </div>
+      )}
+
+      {/* 暫停遮罩 */}
+      {hud.status === 'playing' && paused && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            background: 'rgba(5, 8, 15, 0.62)',
+            display: 'grid',
+            placeItems: 'center',
+            pointerEvents: 'auto',
+            backdropFilter: 'blur(3px)',
+          }}
+        >
+          <div
+            style={{
+              background: '#0f172a',
+              border: '1px solid #facc15',
+              borderRadius: 14,
+              padding: '24px 32px',
+              textAlign: 'center',
+              minWidth: 280,
+              boxShadow: '0 20px 50px rgba(0,0,0,0.55)',
+            }}
+          >
+            <h2 style={{ margin: '0 0 8px', fontSize: 24, color: '#facc15', letterSpacing: '0.08em' }}>
+              已暫停
+            </h2>
+            <p style={{ margin: '0 0 18px', fontSize: 13, color: '#94a3b8' }}>
+              {isMobile ? '點擊繼續按鈕恢復遊戲' : '按 Z 或點擊按鈕繼續遊戲'}
+            </p>
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={onTogglePause}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '9px 16px',
+                  borderRadius: 8,
+                  border: 'none',
+                  background: '#00f0ff',
+                  color: '#090d16',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                <Play size={15} /> 繼續
+              </button>
+              <button
+                type="button"
+                onClick={onRetry}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '9px 14px',
+                  borderRadius: 8,
+                  border: '1px solid #334155',
+                  background: '#1e293b',
+                  color: '#f8fafc',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                <RotateCcw size={15} /> 重來
+              </button>
+              <button
+                type="button"
+                onClick={onBack}
+                style={{
+                  padding: '9px 14px',
+                  borderRadius: 8,
+                  border: '1px solid #334155',
+                  background: '#1e293b',
+                  color: '#f8fafc',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                {returnToEditor ? '返回編輯' : '選單'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

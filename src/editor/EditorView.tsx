@@ -8,6 +8,7 @@ import {
   FolderPlus,
   Grid,
   HardDriveUpload,
+  Image as ImageIcon,
   MousePointer,
   Play,
   Redo2,
@@ -17,11 +18,12 @@ import {
   Undo2,
   Upload,
 } from 'lucide-react';
-import { LevelSchema } from '../core/index.ts';
+import { BG_THEMES, LevelSchema, type BgThemeId } from '../core/index.ts';
 import { useEditorStore, type EditorTool } from '../store/editorStore.ts';
 import { useGameStore } from '../store/gameStore.ts';
 import { EditorCanvas } from './EditorCanvas.tsx';
 import { devSaveData, downloadJson, parseImportedJsonFile } from './io.ts';
+import { TextureManagerModal } from './TextureManagerModal.tsx';
 
 const TOOL_ITEMS: Array<{ id: EditorTool; label: string; group: string }> = [
   { id: 'select', label: '選取 / 移動', group: '基礎' },
@@ -73,6 +75,7 @@ export default function EditorView() {
   const canRedo = useStore(useEditorStore.temporal, (s) => s.futureStates.length > 0);
 
   const [cursorWorld, setCursorWorld] = useState({ x: 0, y: 0 });
+  const [showTextureManager, setShowTextureManager] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const initializedRef = useRef(false);
@@ -261,6 +264,15 @@ export default function EditorView() {
             <Sparkles size={15} /> 拋物線
           </button>
 
+          <button
+            type="button"
+            onClick={() => setShowTextureManager(true)}
+            style={{ ...btnStyle, borderColor: '#22d3ee', color: '#67e8f9' }}
+            title="管理 SFC 影子傳說風預設貼圖與自訂貼圖覆寫"
+          >
+            <ImageIcon size={15} /> 貼圖管理
+          </button>
+
           <button type="button" onClick={() => void handleSaveToIdb()} style={{ ...btnStyle, borderColor: dirty ? '#facc15' : '#334155' }}>
             <Save size={15} /> {dirty ? '儲存*' : '已存'}
           </button>
@@ -344,6 +356,7 @@ export default function EditorView() {
             );
           })}
           <div style={{ marginTop: 'auto', paddingTop: 10, fontSize: 11, color: '#64748b', lineHeight: 1.5 }}>
+            <div>WASD：平移地圖</div>
             <div>中鍵 / Space+左鍵：平移</div>
             <div>滾輪：縮放 ({Math.round(zoom * 100)}%)</div>
             <div>游標：({cursorWorld.x}, {cursorWorld.y})</div>
@@ -351,7 +364,10 @@ export default function EditorView() {
         </aside>
 
         {/* 中央畫布 */}
-        <EditorCanvas onCursorWorldChange={(x, y) => setCursorWorld({ x, y })} />
+        <EditorCanvas
+          disableKeyboardPan={showTextureManager}
+          onCursorWorldChange={(x, y) => setCursorWorld({ x, y })}
+        />
 
         {/* 右側屬性檢視器 */}
         <aside
@@ -373,6 +389,24 @@ export default function EditorView() {
               onChange={(e) => updateDraftMeta({ name: e.target.value })}
               style={inputStyle}
             />
+          </label>
+          <label style={labelStyle}>
+            背景主題
+            <select
+              value={draft.theme.bgTheme ?? 'night_bamboo'}
+              onChange={(e) =>
+                updateDraftMeta({
+                  theme: { ...draft.theme, bgTheme: e.target.value as BgThemeId },
+                })
+              }
+              style={inputStyle}
+            >
+              {BG_THEMES.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.label}
+                </option>
+              ))}
+            </select>
           </label>
           <label style={labelStyle}>
             起點 Y (spawnY)
@@ -556,6 +590,17 @@ export default function EditorView() {
           )}
         </aside>
       </div>
+
+      {showTextureManager && (
+        <TextureManagerModal
+          initialTextures={project.textures}
+          onSave={async (nextTextures) => {
+            await saveProject({ ...project, textures: nextTextures });
+            showToast('貼圖設定已儲存並套用至遊戲！');
+          }}
+          onClose={() => setShowTextureManager(false)}
+        />
+      )}
 
       {toast && (
         <div

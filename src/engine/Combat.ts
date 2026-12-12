@@ -59,20 +59,23 @@ function applyDamageToEnemy(
 
 function spawnSlashWaves(state: SimulationState, count: number, damage: number, canDestroyProjectiles: boolean): void {
   const { player } = state;
-  const baseSpeed = BASE_RUN_SPEED * 2.4;
+  const wStats = getWeaponStats(player.weaponLevel);
+  const waveHeight = Math.round(Math.min(120, Math.max(48, wStats.reachHeight * 0.65)));
+  const waveWidth = Math.round(30 + Math.min(28, (player.weaponLevel - 1) * 6));
+  const baseSpeed = BASE_RUN_SPEED * 2.5;
   for (let i = 0; i < count; i++) {
-    const offsetY = count === 2 ? (i === 0 ? -12 : 12) : 0;
+    const offsetY = count === 2 ? (i === 0 ? -18 : 18) : 0;
     const wave: SlashWave = {
       id: `wave-${state.nextEntitySeq++}`,
       x: player.x + player.width,
-      y: player.y + 4 + offsetY,
+      y: player.y + player.height / 2 - waveHeight / 2 + offsetY,
       vx: baseSpeed,
       vy: 0,
-      width: 28,
-      height: 36,
+      width: waveWidth,
+      height: waveHeight,
       damage: Math.round(damage * 0.75),
       canDestroyProjectiles,
-      ttl: 0.55,
+      ttl: 0.58 + Math.min(0.28, (player.weaponLevel - 3) * 0.06),
       hitIds: [],
     };
     state.slashWaves.push(wave);

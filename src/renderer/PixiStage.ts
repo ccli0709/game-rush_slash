@@ -1,6 +1,14 @@
-import { Application, Container, Graphics } from 'pixi.js';
+import { Application, Container, Graphics, Sprite, Texture, TilingSprite } from 'pixi.js';
 import type { SimulationState } from '../engine/index.ts';
-import { getWeaponStats } from '../core/index.ts';
+import {
+  getBgThemeMeta,
+  getWeaponStats,
+  TEXTURE_SLOTS,
+  type BgThemeId,
+  type TextureKey,
+  type TextureMap,
+} from '../core/index.ts';
+import { createDefaultTextureCanvas } from './defaultTextures.ts';
 import { ParticleFx } from './ParticleFx.ts';
 
 function parseHexColor(hex: string, fallback: number): number {
@@ -9,41 +17,149 @@ function parseHexColor(hex: string, fallback: number): number {
   return Number.isNaN(parsed) ? fallback : parsed;
 }
 
+function loadImageTexture(dataUrl: string): Promise<Texture | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const tex = Texture.from(img);
+      tex.source.scaleMode = 'nearest';
+      resolve(tex);
+    };
+    img.onerror = () => resolve(null);
+    img.src = dataUrl;
+  });
+}
+
+async function resolveTextureMap(overrides?: TextureMap): Promise<Record<TextureKey, Texture>> {
+  const entries = await Promise.all(
+    TEXTURE_SLOTS.map(async (slot) => {
+      const customUrl = overrides?.[slot.key];
+      if (customUrl && customUrl.startsWith('data:image/')) {
+        const customTex = await loadImageTexture(customUrl);
+        if (customTex) {
+          return [slot.key, customTex] as const;
+        }
+      }
+      const canvas = createDefaultTextureCanvas(slot.key);
+      const tex = Texture.from(canvas);
+      tex.source.scaleMode = 'nearest';
+      return [slot.key, tex] as const;
+    }),
+  );
+  return Object.fromEntries(entries) as Record<TextureKey, Texture>;
+}
+
+interface BgLayerGroup {
+  container: Container;
+  sky: TilingSprite;
+  far: TilingSprite;
+  mid: TilingSprite;
+}
+
+function createBgLayerGroup(
+  textures: Record<TextureKey, Texture>,
+  themeId: BgThemeId,
+  width: number,
+  height: number,
+): BgLayerGroup {
+  const meta = getBgThemeMeta(themeId);
+  const container = new Container();
+  const sky = new TilingSprite({ texture: textures[meta.skyKey], width, height });
+  const far = new TilingSprite({ texture: textures[meta.farKey], width, height });
+  const mid = new TilingSprite({ texture: textures[meta.midKey], width, height });
+  container.addChild(sky, far, mid);
+  return { container, sky, far, mid };
+}
+
+function applyBgLayerTextures(
+  group: BgLayerGroup,
+  textures: Record<TextureKey, Texture>,
+  themeId: BgThemeId,
+): void {
+  const meta = getBgThemeMeta(themeId);
+  group.sky.texture = textures[meta.skyKey];
+  group.far.texture = textures[meta.farKey];
+  group.mid.texture = textures[meta.midKey];
+}
+
+function updateBgLayerParallax(
+  group: BgLayerGroup,
+  cameraX: number,
+  viewW: number,
+  viewH: number,
+): void {
+  const sSky = viewH / group.sky.texture.height;
+  group.sky.width = viewW;
+  group.sky.height = viewH;
+  group.sky.tileScale.set(sSky);
+  group.sky.tilePosition.x = -cameraX * 0.06;
+
+  const sFar = viewH / group.far.texture.height;
+  group.far.width = viewW;
+  group.far.height = viewH;
+  group.far.tileScale.set(sFar);
+  group.far.tilePosition.x = -cameraX * 0.2;
+
+  const sMid = viewH / group.mid.texture.height;
+  group.mid.width = viewW;
+  group.mid.height = viewH;
+  group.mid.tileScale.set(sMid);
+  group.mid.tilePosition.x = -cameraX * 0.42;
+}
+
 /**
- * PixiJS v8 2D 幾何向量渲染器：負責繪製視差背景、地形、角色刀光、怪物、寶物與粒子。
+ * PixiJS v8 渲染器：SFC《影子傳說》風像素貼圖 + 多主題背景淡入淡出 + 刀光/粒子/閃白特效。
  */
 export class PixiStage {
   private app: Application | null = null;
   private destroyed = false;
-  private bgGraphics = new Graphics();
+  private textures: Record<TextureKey, Texture> | null = null;
+
+  private bgContainer = new Container();
+  private bgPrevGroup: BgLayerGroup | null = null;
+  private bgCurrentGroup: BgLayerGroup | null = null;
+  private currentBgTheme: BgThemeId = 'night_bamboo';
+  private bgFadeProgress = 1;
+
   private worldContainer = new Container();
-  private terrainGraphics = new Graphics();
-  private entityGraphics = new Graphics();
+  private terrainLayer = new Container();
+  private terrainPool: TilingSprite[] = [];
+  private hazardPool: TilingSprite[] = [];
+  private terrainOverlay = new Graphics();
+
+  private spriteLayer = new Container();
+  private entitySpritePool: Sprite[] = [];
+  private playerSprite: Sprite | null = null;
+  private entityOverlay = new Graphics();
+
   private fxGraphics = new Graphics();
   private flashGraphics = new Graphics();
   private particles = new ParticleFx();
+
   private shakeTimer = 0;
   private shakeIntensity = 0;
   private flashAlpha = 0;
   private flashColor = 0xffffff;
-  private accentColor = 0x00f0ff;
-  private bgColor = 0x090d16;
+  private bgColor = 0x090817;
   private trailPoints: Array<{ x: number; y: number }> = [];
 
   async mount(
     host: HTMLElement,
-    theme?: { bgColor: string; accentColor: string },
+    theme?: { bgColor: string; accentColor: string; bgTheme?: BgThemeId },
+    textureOverrides?: TextureMap,
+    prevBgTheme?: BgThemeId,
   ): Promise<void> {
     if (theme) {
-      this.bgColor = parseHexColor(theme.bgColor, 0x090d16);
-      this.accentColor = parseHexColor(theme.accentColor, 0x00f0ff);
+      this.bgColor = parseHexColor(theme.bgColor, 0x090817);
     }
+    const targetBgTheme: BgThemeId = theme?.bgTheme ?? 'night_bamboo';
+    this.currentBgTheme = targetBgTheme;
 
     const app = new Application();
     await app.init({
       resizeTo: host,
       backgroundColor: this.bgColor,
-      antialias: true,
+      antialias: false,
       autoDensity: true,
       resolution: Math.min(window.devicePixelRatio || 1, 2),
     });
@@ -53,11 +169,57 @@ export class PixiStage {
       return;
     }
 
+    const textures = await resolveTextureMap(textureOverrides);
+    if (this.destroyed) {
+      app.destroy(true);
+      return;
+    }
+
     this.app = app;
+    this.textures = textures;
     host.appendChild(app.canvas);
 
-    this.worldContainer.addChild(this.terrainGraphics, this.entityGraphics, this.fxGraphics);
-    app.stage.addChild(this.bgGraphics, this.worldContainer, this.flashGraphics);
+    // 雙組三層視差背景（支援主題切換淡入淡出 Crossfade）
+    const shouldCrossfade = prevBgTheme !== undefined && prevBgTheme !== targetBgTheme;
+    this.bgPrevGroup = createBgLayerGroup(
+      textures,
+      shouldCrossfade ? prevBgTheme : targetBgTheme,
+      app.screen.width,
+      app.screen.height,
+    );
+    this.bgCurrentGroup = createBgLayerGroup(
+      textures,
+      targetBgTheme,
+      app.screen.width,
+      app.screen.height,
+    );
+
+    if (shouldCrossfade) {
+      this.bgFadeProgress = 0;
+      this.bgPrevGroup.container.visible = true;
+      this.bgPrevGroup.container.alpha = 1;
+      this.bgCurrentGroup.container.alpha = 0;
+    } else {
+      this.bgFadeProgress = 1;
+      this.bgPrevGroup.container.visible = false;
+      this.bgPrevGroup.container.alpha = 0;
+      this.bgCurrentGroup.container.alpha = 1;
+    }
+
+    this.bgContainer.addChild(this.bgPrevGroup.container, this.bgCurrentGroup.container);
+
+    this.playerSprite = new Sprite(textures.player);
+    this.playerSprite.anchor.set(0.5, 0.5);
+
+    this.worldContainer.addChild(
+      this.terrainLayer,
+      this.terrainOverlay,
+      this.spriteLayer,
+      this.playerSprite,
+      this.entityOverlay,
+      this.fxGraphics,
+    );
+    app.stage.addChild(this.bgContainer, this.worldContainer, this.flashGraphics);
   }
 
   destroy(): void {
@@ -66,6 +228,7 @@ export class PixiStage {
       this.app.destroy(true);
       this.app = null;
     }
+    this.textures = null;
   }
 
   getViewportSize(): { width: number; height: number } {
@@ -77,7 +240,7 @@ export class PixiStage {
   }
 
   render(state: SimulationState, dt: number): void {
-    if (!this.app || this.destroyed) return;
+    if (!this.app || !this.textures || this.destroyed) return;
 
     const viewW = this.app.screen.width;
     const viewH = this.app.screen.height;
@@ -124,7 +287,10 @@ export class PixiStage {
       }
     }
 
-    // 2. 攝影機定位 + 震動偏移
+    // 2. 更新三層視差背景貼圖與淡入淡出
+    this.updateParallaxBg(state.cameraX, viewW, viewH, dt);
+
+    // 3. 攝影機定位 + 震動偏移
     let shakeX = 0;
     let shakeY = 0;
     if (this.shakeTimer > 0) {
@@ -133,24 +299,20 @@ export class PixiStage {
       shakeY = (Math.random() - 0.5) * 2 * this.shakeIntensity;
     }
 
-    // 垂直適配：基準世界高度 640px，依瀏覽器可視高度滿版縮放（相容手機橫向矮螢幕）
     const scale = Math.max(0.45, Math.min(1.4, viewH / 640));
     this.worldContainer.scale.set(scale);
     this.worldContainer.position.set(-state.cameraX * scale + shakeX, shakeY);
 
-    // 3. 繪製視差幾何背景
-    this.drawParallaxBg(state.cameraX, viewW, viewH);
+    // 4. 繪製地形、尖刺與終點門
+    this.drawTerrain(state, viewW / scale);
 
-    // 4. 繪製地形與終點
-    this.drawTerrain(state);
-
-    // 5. 繪製實體（主角、刀光、怪物、寶物、劍氣、彈幕）
+    // 5. 繪製實體貼圖（寶物、怪物、主角）與光效
     this.drawEntities(state);
 
-    // 6. 更新並繪製粒子
+    // 6. 更新粒子
     this.particles.updateAndDraw(this.fxGraphics, dt);
 
-    // 7. 全螢幕閃白衰減（大招爆發 / 受傷回饋）
+    // 7. 全螢幕閃白衰減
     this.flashGraphics.clear();
     if (this.flashAlpha > 0.01) {
       this.flashGraphics
@@ -165,140 +327,260 @@ export class PixiStage {
     this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
   }
 
-  private drawParallaxBg(cameraX: number, viewW: number, viewH: number): void {
-    const g = this.bgGraphics;
+  /**
+   * 動態切換背景主題並觸發淡入淡出（Crossfade）。
+   */
+  transitionToBgTheme(nextTheme: BgThemeId): void {
+    if (!this.textures || !this.bgPrevGroup || !this.bgCurrentGroup) return;
+    if (nextTheme === this.currentBgTheme) return;
+    applyBgLayerTextures(this.bgPrevGroup, this.textures, this.currentBgTheme);
+    applyBgLayerTextures(this.bgCurrentGroup, this.textures, nextTheme);
+    this.currentBgTheme = nextTheme;
+    this.bgFadeProgress = 0;
+    this.bgPrevGroup.container.visible = true;
+    this.bgPrevGroup.container.alpha = 1;
+    this.bgCurrentGroup.container.alpha = 0;
+  }
+
+  private updateParallaxBg(cameraX: number, viewW: number, viewH: number, dt: number): void {
+    if (!this.bgCurrentGroup || !this.bgPrevGroup) return;
+
+    if (this.bgFadeProgress < 1) {
+      this.bgFadeProgress = Math.min(1, this.bgFadeProgress + dt / 0.85);
+      this.bgCurrentGroup.container.alpha = this.bgFadeProgress;
+      this.bgPrevGroup.container.alpha = 1 - this.bgFadeProgress;
+      if (this.bgFadeProgress >= 1) {
+        this.bgPrevGroup.container.visible = false;
+      } else {
+        updateBgLayerParallax(this.bgPrevGroup, cameraX, viewW, viewH);
+      }
+    }
+
+    updateBgLayerParallax(this.bgCurrentGroup, cameraX, viewW, viewH);
+  }
+
+  private getTerrainSprite(index: number, texture: Texture): TilingSprite {
+    let sp = this.terrainPool[index];
+    if (!sp) {
+      sp = new TilingSprite({ texture, width: 32, height: 32 });
+      this.terrainPool[index] = sp;
+      this.terrainLayer.addChild(sp);
+    } else if (sp.texture !== texture) {
+      sp.texture = texture;
+    }
+    sp.visible = true;
+    return sp;
+  }
+
+  private getHazardSprite(index: number, texture: Texture): TilingSprite {
+    let sp = this.hazardPool[index];
+    if (!sp) {
+      sp = new TilingSprite({ texture, width: 16, height: 20 });
+      this.hazardPool[index] = sp;
+      this.terrainLayer.addChild(sp);
+    } else if (sp.texture !== texture) {
+      sp.texture = texture;
+    }
+    sp.visible = true;
+    return sp;
+  }
+
+  private getEntitySprite(index: number, texture: Texture): Sprite {
+    let sp = this.entitySpritePool[index];
+    if (!sp) {
+      sp = new Sprite(texture);
+      this.entitySpritePool[index] = sp;
+      this.spriteLayer.addChild(sp);
+    } else if (sp.texture !== texture) {
+      sp.texture = texture;
+    }
+    sp.visible = true;
+    return sp;
+  }
+
+  private drawTerrain(state: SimulationState, worldViewW: number): void {
+    const tex = this.textures!;
+    const minX = state.cameraX - 200;
+    const maxX = state.cameraX + worldViewW + 300;
+
+    let pIdx = 0;
+    for (const p of state.platforms) {
+      if (p.x + p.width < minX || p.x > maxX) continue;
+      const targetTex = p.type === 'oneway' ? tex.platform_oneway : tex.platform_solid;
+      const sp = this.getTerrainSprite(pIdx++, targetTex);
+      sp.position.set(p.x, p.y);
+      sp.width = p.width;
+      sp.height = p.height;
+    }
+    for (let i = pIdx; i < this.terrainPool.length; i++) {
+      this.terrainPool[i].visible = false;
+    }
+
+    let hIdx = 0;
+    for (const h of state.hazards) {
+      if (h.x + h.width < minX || h.x > maxX) continue;
+      const sp = this.getHazardSprite(hIdx++, tex.hazard_spike);
+      sp.position.set(h.x, h.y);
+      sp.width = h.width;
+      sp.height = 20;
+    }
+    for (let i = hIdx; i < this.hazardPool.length; i++) {
+      this.hazardPool[i].visible = false;
+    }
+
+    const g = this.terrainOverlay;
     g.clear();
-
-    // 遠景垂直網格線（視差 0.25）
-    const gridSpacing = 80;
-    const offsetX = -((cameraX * 0.25) % gridSpacing);
-    for (let x = offsetX; x < viewW; x += gridSpacing) {
-      g.moveTo(x, 0).lineTo(x, viewH).stroke({ width: 1, color: 0x1e293b, alpha: 0.45 });
-    }
-    for (let y = 0; y < viewH; y += gridSpacing) {
-      g.moveTo(0, y).lineTo(viewW, y).stroke({ width: 1, color: 0x1e293b, alpha: 0.35 });
-    }
-
-    // 遠景剪影塔樓（視差 0.4）
-    const pillarStep = 260;
-    const startIdx = Math.floor((cameraX * 0.4) / pillarStep);
-    for (let i = startIdx - 1; i < startIdx + Math.ceil(viewW / pillarStep) + 2; i++) {
-      const px = i * pillarStep - cameraX * 0.4;
-      const h = 140 + ((Math.abs(i * 73) % 5) * 45);
-      g.rect(px, viewH - h, 72, h).fill({ color: 0x0f172a, alpha: 0.65 });
-      g.rect(px + 12, viewH - h + 16, 48, 4).fill({ color: this.accentColor, alpha: 0.25 });
+    if (state.mode === 'stage' && state.goalX !== undefined) {
+      const gx = state.goalX;
+      // 終點朱紅鳥居光柱
+      g.rect(gx - 8, 80, 16, 520).fill({ color: 0xef4444, alpha: 0.28 });
+      g.rect(gx - 3, 80, 6, 520).fill({ color: 0xfacc15, alpha: 0.9 });
+      g.circle(gx, 140, 20).stroke({ width: 3, color: 0xfef08a });
     }
   }
 
-  private drawTerrain(state: SimulationState): void {
-    const g = this.terrainGraphics;
-    g.clear();
-    const minX = state.cameraX - 200;
-    const maxX = state.cameraX + state.viewportWidth + 300;
+  private drawCrescentBlade(
+    g: Graphics,
+    originX: number,
+    centerY: number,
+    reachWidth: number,
+    reachHeight: number,
+    color: number,
+    alpha: number,
+    flipY: boolean,
+  ): void {
+    const halfH = reachHeight / 2;
+    const tipX = originX + reachWidth * 0.22;
+    const outerMidX = originX + reachWidth;
+    const innerMidX = originX + reachWidth * 0.52;
+    const sign = flipY ? -1 : 1;
 
-    for (const p of state.platforms) {
-      if (p.x + p.width < minX || p.x > maxX) continue;
-      if (p.type === 'oneway') {
-        g.rect(p.x, p.y, p.width, p.height)
-          .fill({ color: 0x1e293b, alpha: 0.7 })
-          .stroke({ width: 2, color: 0x38bdf8, alpha: 0.9 });
-        // 虛線感裝飾條
-        g.rect(p.x + 6, p.y + 4, Math.max(4, p.width - 12), 3).fill({
-          color: 0x7dd3fc,
-          alpha: 0.75,
-        });
-      } else {
-        g.rect(p.x, p.y, p.width, p.height)
-          .fill({ color: 0x111827 })
-          .stroke({ width: 2, color: this.accentColor, alpha: 0.85 });
-        g.rect(p.x, p.y, p.width, 4).fill({ color: this.accentColor, alpha: 0.95 });
-      }
-    }
+    const topY = centerY - halfH * sign;
+    const botY = centerY + halfH * sign;
 
-    // 尖刺
-    for (const h of state.hazards) {
-      if (h.x + h.width < minX || h.x > maxX) continue;
-      const spikeW = 16;
-      const count = Math.max(1, Math.floor(h.width / spikeW));
-      for (let i = 0; i < count; i++) {
-        const sx = h.x + i * spikeW;
-        g.poly([sx, h.y + 20, sx + spikeW / 2, h.y, sx + spikeW, h.y + 20]).fill({
-          color: 0xf43f5e,
-        });
-      }
-    }
+    // 外層半月能量體
+    g.moveTo(tipX, topY)
+      .quadraticCurveTo(outerMidX + 12, centerY, tipX, botY)
+      .quadraticCurveTo(innerMidX, centerY, tipX, topY)
+      .fill({ color, alpha: alpha * 0.85 });
 
-    // 關卡終點門
-    if (state.mode === 'stage' && state.goalX !== undefined) {
-      const gx = state.goalX;
-      g.rect(gx - 6, 80, 12, 520).fill({ color: 0x10b981, alpha: 0.35 });
-      g.rect(gx - 2, 80, 4, 520).fill({ color: 0x34d399, alpha: 0.95 });
-      g.circle(gx, 140, 18).stroke({ width: 3, color: 0x6ee7b7 });
-    }
+    // 內層純白銳利刃鋒
+    const bladeInnerX = originX + reachWidth * 0.78;
+    g.moveTo(tipX + 6, topY + 6 * sign)
+      .quadraticCurveTo(outerMidX + 10, centerY, tipX + 6, botY - 6 * sign)
+      .quadraticCurveTo(bladeInnerX, centerY, tipX + 6, topY + 6 * sign)
+      .fill({ color: 0xffffff, alpha: alpha * 0.92 });
   }
 
   private drawEntities(state: SimulationState): void {
-    const g = this.entityGraphics;
+    const tex = this.textures!;
+    const g = this.entityOverlay;
     g.clear();
 
-    // 1. 寶物
+    let sIdx = 0;
     const pulse = Math.sin(state.timeSec * 6) * 3;
+
+    // 1. 寶物貼圖（浮動 + 微幅脈動縮放）
     for (const t of state.treasures) {
       if (t.collected) continue;
-      const cx = t.x + t.width / 2;
-      const cy = t.y + t.height / 2 + pulse;
-      if (t.kind === 'weapon_core') {
-        g.poly([cx, cy - 13, cx + 13, cy, cx, cy + 13, cx - 13, cy])
-          .fill({ color: 0x06b6d4 })
-          .stroke({ width: 2, color: 0xe0f2fe });
-      } else if (t.kind === 'ultimate_core') {
-        g.poly([
-          cx - 7, cy - 12,
-          cx + 7, cy - 12,
-          cx + 14, cy,
-          cx + 7, cy + 12,
-          cx - 7, cy + 12,
-          cx - 14, cy,
-        ])
-          .fill({ color: 0xa855f7 })
-          .stroke({ width: 2, color: 0xfacc15 });
-      } else if (t.kind === 'heal') {
-        g.rect(cx - 10, cy - 10, 20, 20).fill({ color: 0x10b981 });
-        g.rect(cx - 3, cy - 7, 6, 14).fill({ color: 0xffffff });
-        g.rect(cx - 7, cy - 3, 14, 6).fill({ color: 0xffffff });
-      } else {
-        g.poly([cx, cy - 9, cx + 8, cy, cx, cy + 9, cx - 8, cy]).fill({ color: 0xfacc15 });
-      }
+      const key: TextureKey =
+        t.kind === 'weapon_core'
+          ? 'treasure_weapon_core'
+          : t.kind === 'ultimate_core'
+            ? 'treasure_ultimate_core'
+            : t.kind === 'heal'
+              ? 'treasure_heal'
+              : 'treasure_gem';
+      const sp = this.getEntitySprite(sIdx++, tex[key]);
+      sp.anchor.set(0.5, 0.5);
+      const bobScale = 1 + Math.sin(state.timeSec * 7 + t.x * 0.05) * 0.08;
+      sp.position.set(t.x + t.width / 2, t.y + t.height / 2 + pulse);
+      sp.width = t.width * bobScale;
+      sp.height = t.height * bobScale;
+      sp.rotation = Math.sin(state.timeSec * 4 + t.x) * 0.1;
+      sp.alpha = 1;
     }
 
-    // 2. 敵人
+    // 2. 敵人貼圖 + 移動與攻擊動態動畫 + 血條
     for (const e of state.enemies) {
       if (!e.alive) continue;
-      const cx = e.x + e.width / 2;
-      const cy = e.y + e.height / 2;
+      const key: TextureKey =
+        e.kind === 'walker'
+          ? 'enemy_walker'
+          : e.kind === 'flyer'
+            ? 'enemy_flyer'
+            : e.kind === 'charger'
+              ? 'enemy_charger'
+              : 'enemy_turret';
+      const sp = this.getEntitySprite(sIdx++, tex[key]);
+      sp.anchor.set(0.5, 0.5);
+
+      let drawX = e.x + e.width / 2;
+      let drawY = e.y + e.height / 2;
+      let scaleX = 1;
+      let scaleY = 1;
+      let rot = 0;
 
       if (e.kind === 'walker') {
-        g.rect(e.x, e.y, e.width, e.height)
-          .fill({ color: 0x991b1b })
-          .stroke({ width: 2, color: 0xf87171 });
-        g.rect(e.x + 5, e.y + 8, e.width - 10, 6).fill({ color: 0xfef08a });
+        const step = state.timeSec * 12 + e.spawnX * 0.03;
+        drawY -= Math.abs(Math.sin(step)) * 4;
+        rot = Math.sin(step) * 0.09;
+        scaleX = e.facing < 0 ? 1 : -1;
+        scaleY = 1 + Math.sin(step * 2) * 0.05;
       } else if (e.kind === 'flyer') {
-        g.poly([cx, e.y, e.x + e.width, cy, cx, e.y + e.height, e.x, cy])
-          .fill({ color: 0xbe185d })
-          .stroke({ width: 2, color: 0xf472b6 });
+        const flap = state.timeSec * 16 + e.spawnX * 0.02;
+        scaleX = 1 + Math.sin(flap) * 0.14;
+        scaleY = 1 - Math.sin(flap) * 0.12;
+        rot = Math.cos(flap * 0.5) * 0.1;
       } else if (e.kind === 'charger') {
-        g.poly([e.x, cy, e.x + e.width, e.y, e.x + e.width, e.y + e.height])
-          .fill({ color: e.triggered ? 0xf97316 : 0xc2410c })
-          .stroke({ width: 2, color: 0xfdba74 });
+        if (e.triggered) {
+          // 衝鋒攻擊態：壓低前傾拉長 + 高速震動
+          drawY += 3 + Math.sin(state.timeSec * 40) * 1.5;
+          scaleX = 1.18;
+          scaleY = 0.88;
+          rot = -0.14;
+          // 橘紅衝鋒殘影線
+          g.moveTo(e.x + e.width, e.y + e.height * 0.35)
+            .lineTo(e.x + e.width + 26, e.y + e.height * 0.35)
+            .stroke({ width: 3, color: 0xf97316, alpha: 0.7 });
+          g.moveTo(e.x + e.width, e.y + e.height * 0.68)
+            .lineTo(e.x + e.width + 18, e.y + e.height * 0.68)
+            .stroke({ width: 2, color: 0xfacc15, alpha: 0.6 });
+        } else {
+          // 待機微蓄力
+          const breath = Math.sin(state.timeSec * 6 + e.spawnX);
+          scaleX = 1 + breath * 0.04;
+          scaleY = 1 - breath * 0.04;
+        }
       } else {
-        // turret
-        g.rect(e.x, e.y + 8, e.width, e.height - 8)
-          .fill({ color: 0x581c87 })
-          .stroke({ width: 2, color: 0xc084fc });
-        g.rect(e.x - 10, e.y + 12, 14, 8).fill({ color: 0xe879f9 });
+        // turret：攻擊蓄力脈動 + 發射後座力
+        if (e.aiTimer > 1.55) {
+          const chargeRatio = Math.min(1, (e.aiTimer - 1.55) / 0.55);
+          const pulseCharge = 1 + Math.sin(state.timeSec * 30) * 0.06 * chargeRatio;
+          scaleX = pulseCharge;
+          scaleY = pulseCharge;
+          // 砲口蓄力發光球
+          g.circle(e.x - 4, e.y + e.height * 0.38, 4 + chargeRatio * 7).fill({
+            color: 0xfacc15,
+            alpha: 0.35 + chargeRatio * 0.55,
+          });
+        } else if (e.aiTimer < 0.22) {
+          const recoil = (0.22 - e.aiTimer) / 0.22;
+          drawX += recoil * 6;
+          scaleX = 1 - recoil * 0.14;
+          scaleY = 1 + recoil * 0.14;
+        }
       }
 
-      // 血條（若已扣血）
+      sp.position.set(drawX, drawY);
+      sp.width = e.width * Math.abs(scaleX);
+      sp.height = e.height * scaleY;
+      if (scaleX < 0) {
+        sp.scale.x = -Math.abs(sp.scale.x);
+      }
+      sp.rotation = rot;
+      sp.alpha = 1;
+
       if (e.hp < e.maxHp) {
         const ratio = Math.max(0, e.hp / e.maxHp);
         g.rect(e.x, e.y - 8, e.width, 4).fill({ color: 0x1e293b });
@@ -306,80 +588,149 @@ export class PixiStage {
       }
     }
 
-    // 3. 敵方彈幕
+    for (let i = sIdx; i < this.entitySpritePool.length; i++) {
+      this.entitySpritePool[i].visible = false;
+    }
+
+    // 3. 敵方彈幕（手里劍光彈）
     for (const proj of state.projectiles) {
       g.circle(proj.x, proj.y, proj.radius)
         .fill({ color: 0xf43f5e })
         .stroke({ width: 2, color: 0xfef08a });
     }
 
-    // 4. 劍氣波
+    // 4. 飛翔半月劍氣波
     for (const wave of state.slashWaves) {
-      g.poly([
-        wave.x,
-        wave.y,
-        wave.x + wave.width,
+      this.drawCrescentBlade(
+        g,
+        wave.x - wave.width * 0.2,
         wave.y + wave.height / 2,
-        wave.x,
-        wave.y + wave.height,
-        wave.x + 8,
-        wave.y + wave.height / 2,
-      ])
-        .fill({ color: 0x22d3ee, alpha: 0.9 })
-        .stroke({ width: 2, color: 0xffffff });
+        wave.width * 1.15,
+        wave.height,
+        wave.canDestroyProjectiles ? 0xfacc15 : 0x22d3ee,
+        0.95,
+        false,
+      );
     }
 
-    // 5. 主角與拖尾
+    // 5. 主角殘影與移動/跳躍/攻擊動畫
     const p = state.player;
     this.trailPoints.push({ x: p.x + p.width / 2, y: p.y + p.height / 2 });
-    if (this.trailPoints.length > 10) {
+    if (this.trailPoints.length > 9) {
       this.trailPoints.shift();
     }
 
     const isOverdrive = p.overdriveTimer > 0;
     const isDashing = p.dashTimer > 0;
-    const bodyColor = isDashing ? 0xfacc15 : isOverdrive ? 0xc084fc : 0x00f0ff;
+    const trailColor = isDashing ? 0xfacc15 : isOverdrive ? 0xc084fc : 0xef4444;
 
     for (let i = 0; i < this.trailPoints.length - 1; i++) {
       const pt = this.trailPoints[i];
-      const alpha = ((i + 1) / this.trailPoints.length) * (isDashing ? 0.65 : 0.32);
+      const alpha = ((i + 1) / this.trailPoints.length) * (isDashing ? 0.55 : 0.25);
       g.rect(pt.x - p.width * 0.35, pt.y - p.height * 0.35, p.width * 0.7, p.height * 0.7).fill({
-        color: bodyColor,
+        color: trailColor,
         alpha,
       });
     }
 
-    // 超載狀態脈動光環
     if (isOverdrive) {
       const auraR = 30 + Math.sin(state.timeSec * 14) * 5;
       g.circle(p.x + p.width / 2, p.y + p.height / 2, auraR).stroke({
         width: 2.5,
         color: 0xfacc15,
-        alpha: 0.65,
+        alpha: 0.7,
       });
     }
 
-    // 無敵閃爍
     const blinkHide = p.invincibleTimer > 0 && !isDashing && Math.floor(state.timeSec * 24) % 2 === 0;
-    if (!blinkHide) {
-      g.rect(p.x, p.y, p.width, p.height)
-        .fill({ color: 0x0f172a })
-        .stroke({ width: 2.5, color: bodyColor });
-      // 護目鏡光條
-      g.rect(p.x + p.width - 12, p.y + 8, 10, 5).fill({ color: 0xffffff });
+    if (this.playerSprite) {
+      let drawX = p.x + p.width / 2;
+      let drawY = p.y + p.height / 2;
+      let scaleX = 1;
+      let scaleY = 1;
+      let rot = 0.08;
+
+      if (isDashing) {
+        scaleX = 1.32;
+        scaleY = 0.78;
+        rot = 0.22;
+      } else if (p.attackAnimTimer > 0) {
+        const swingRatio = 1 - p.attackAnimTimer / 0.16;
+        drawX += Math.sin(swingRatio * Math.PI) * 6;
+        scaleX = 1.16;
+        scaleY = 0.92;
+        rot = p.comboStep === 1 ? -0.1 + swingRatio * 0.34 : 0.32 - swingRatio * 0.24;
+      } else if (p.grounded) {
+        const runCycle = state.timeSec * 18;
+        drawY -= Math.abs(Math.sin(runCycle)) * 5;
+        scaleX = 1 + Math.sin(runCycle * 2) * 0.06;
+        scaleY = 1 - Math.sin(runCycle * 2) * 0.06;
+        rot = 0.12 + Math.sin(runCycle) * 0.07;
+      } else if (!p.doubleJumpAvailable && p.vy < 180) {
+        // 二段跳空中快速前滾翻
+        rot = state.timeSec * 18;
+        scaleX = 0.94;
+        scaleY = 1.06;
+      } else if (p.vy < 0) {
+        // 上升拉伸
+        scaleX = 0.88;
+        scaleY = 1.14;
+        rot = -0.08;
+      } else {
+        // 下落準備落地
+        scaleX = 1.08;
+        scaleY = 0.92;
+        rot = 0.14;
+      }
+
+      this.playerSprite.visible = !blinkHide;
+      this.playerSprite.position.set(drawX, drawY);
+      this.playerSprite.width = (p.width + 8) * scaleX;
+      this.playerSprite.height = p.height * scaleY;
+      this.playerSprite.rotation = rot;
     }
 
-    // 6. 揮砍刀光弧線
+    // 6. 半月斬擊（基準 1.5 倍主角高度，隨武器等級放大與拉遠）
     if (p.attackAnimTimer > 0) {
       const wStats = getWeaponStats(p.weaponLevel);
-      const slashAlpha = p.attackAnimTimer / 0.16;
-      const sx = p.x + p.width * 0.6;
-      const sy = p.y + p.height / 2;
-      g.arc(sx, sy, wStats.reachWidth * 0.78, -Math.PI * 0.42, Math.PI * 0.42).stroke({
-        width: 6 + p.weaponLevel * 1.5,
-        color: isOverdrive ? 0xfacc15 : 0x38bdf8,
-        alpha: slashAlpha,
-      });
+      const progress = 1 - p.attackAnimTimer / 0.16;
+      const slashAlpha = Math.max(0, 1 - progress * 0.82);
+      const flip = p.comboStep === 1;
+      // 斬擊隨進度向前推遠一點，強化速度與射程感
+      const forwardPush = progress * (10 + p.weaponLevel * 3);
+      const slashColor = isOverdrive
+        ? 0xfacc15
+        : p.weaponLevel >= 4
+          ? 0xc084fc
+          : p.weaponLevel >= 3
+            ? 0x22d3ee
+            : 0x38bdf8;
+
+      // 主半月斬
+      this.drawCrescentBlade(
+        g,
+        p.x + p.width * 0.45 + forwardPush,
+        p.y + p.height / 2,
+        wStats.reachWidth,
+        wStats.reachHeight,
+        slashColor,
+        slashAlpha,
+        flip,
+      );
+
+      // 殘影副半月（Lv.2+ 更具氣勢）
+      if (p.weaponLevel >= 2 && progress > 0.15) {
+        this.drawCrescentBlade(
+          g,
+          p.x + p.width * 0.35 + forwardPush * 0.6,
+          p.y + p.height / 2,
+          wStats.reachWidth * 0.92,
+          wStats.reachHeight * 0.92,
+          0x7dd3fc,
+          slashAlpha * 0.45,
+          flip,
+        );
+      }
     }
   }
 }

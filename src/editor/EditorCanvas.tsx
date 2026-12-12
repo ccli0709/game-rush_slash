@@ -4,6 +4,7 @@ import { snapValue, useEditorStore, type SelectedEntityRef } from '../store/edit
 
 interface EditorCanvasProps {
   onCursorWorldChange?: (x: number, y: number) => void;
+  disableKeyboardPan?: boolean;
 }
 
 type DragMode =
@@ -17,7 +18,7 @@ type DragMode =
       offsetY: number;
     };
 
-export function EditorCanvas({ onCursorWorldChange }: EditorCanvasProps) {
+export function EditorCanvas({ onCursorWorldChange, disableKeyboardPan = false }: EditorCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const hostRef = useRef<HTMLDivElement | null>(null);
 
@@ -49,23 +50,90 @@ export function EditorCanvas({ onCursorWorldChange }: EditorCanvasProps) {
   } | null>(null);
   const dragRef = useRef<DragMode>({ kind: 'none' });
   const spaceHeldRef = useRef(false);
+  const disablePanRef = useRef(disableKeyboardPan);
+  disablePanRef.current = disableKeyboardPan;
 
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code === 'Space' && !(e.target instanceof HTMLInputElement)) {
-        spaceHeldRef.current = true;
+    const pressed = new Set<string>();
+    let rafId = 0;
+    let lastTime = performance.now();
+
+    const stepPan = (now: number) => {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      if (!disablePanRef.current && pressed.size > 0) {
+        let dx = 0;
+        let dy = 0;
+        if (pressed.has('KeyA')) dx -= 1;
+        if (pressed.has('KeyD')) dx += 1;
+        if (pressed.has('KeyW')) dy -= 1;
+        if (pressed.has('KeyS')) dy += 1;
+
+        if (dx !== 0 || dy !== 0) {
+          const len = Math.hypot(dx, dy);
+          const state = useEditorStore.getState();
+          const panSpeed = 540 / Math.max(0.35, state.zoom);
+          state.setCamera(
+            state.cameraX + (dx / len) * panSpeed * dt,
+            state.cameraY + (dy / len) * panSpeed * dt,
+          );
+        }
+      }
+
+      if (pressed.size > 0) {
+        rafId = requestAnimationFrame(stepPan);
+      } else {
+        rafId = 0;
       }
     };
+
+    const isEditable = (target: EventTarget | null) =>
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement ||
+      target instanceof HTMLSelectElement;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (isEditable(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if (e.code === 'Space') {
+        spaceHeldRef.current = true;
+        return;
+      }
+
+      if (
+        !disablePanRef.current &&
+        (e.code === 'KeyW' || e.code === 'KeyA' || e.code === 'KeyS' || e.code === 'KeyD')
+      ) {
+        e.preventDefault();
+        pressed.add(e.code);
+        if (!rafId) {
+          lastTime = performance.now();
+          rafId = requestAnimationFrame(stepPan);
+        }
+      }
+    };
+
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.code === 'Space') {
         spaceHeldRef.current = false;
       }
+      pressed.delete(e.code);
     };
+
+    const onBlur = () => {
+      spaceHeldRef.current = false;
+      pressed.clear();
+    };
+
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
     return () => {
+      if (rafId) cancelAnimationFrame(rafId);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
     };
   }, []);
 

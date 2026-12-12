@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { get, set } from 'idb-keyval';
-import { ProjectDataSchema, type LevelData, type ProjectData } from '../core/index.ts';
+import { ProjectDataSchema, type BgThemeId, type LevelData, type ProjectData } from '../core/index.ts';
 import defaultStagesJson from '../data/stages.json';
 import defaultChunksJson from '../data/chunks.json';
 
@@ -29,6 +29,7 @@ interface GameStoreState {
   hydrated: boolean;
   endlessHighScore: number;
   playConfig: PlaySessionConfig;
+  lastBgTheme: BgThemeId;
   muted: boolean;
 
   hydrate: () => Promise<void>;
@@ -37,6 +38,7 @@ interface GameStoreState {
   openEditor: () => void;
   backToMenu: () => void;
   toggleMute: () => void;
+  setLastBgTheme: (theme: BgThemeId) => void;
   updateEndlessHighScore: (score: number) => void;
   saveProject: (next: ProjectData) => Promise<void>;
   upsertLevel: (level: LevelData) => Promise<void>;
@@ -53,6 +55,7 @@ export const useGameStore = create<GameStoreState>((setState, getState) => ({
     mode: 'stage',
     stageId: DEFAULT_PROJECT.stages[0]?.id ?? 'stage-1',
   },
+  lastBgTheme: 'night_bamboo',
   muted: false,
 
   hydrate: async () => {
@@ -98,6 +101,8 @@ export const useGameStore = create<GameStoreState>((setState, getState) => ({
   backToMenu: () => setState({ screen: 'menu' }),
 
   toggleMute: () => setState((s) => ({ muted: !s.muted })),
+
+  setLastBgTheme: (lastBgTheme) => setState({ lastBgTheme }),
 
   updateEndlessHighScore: (score) => {
     if (score > getState().endlessHighScore) {

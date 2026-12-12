@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { BgThemeIdSchema } from './textures.ts';
 
 export const PlatformTypeSchema = z.enum(['solid', 'oneway']);
 export type PlatformType = z.infer<typeof PlatformTypeSchema>;
@@ -57,6 +58,7 @@ export type ChunkMeta = z.infer<typeof ChunkMetaSchema>;
 export const LevelThemeSchema = z.object({
   bgColor: z.string().default('#090d16'),
   accentColor: z.string().default('#00f0ff'),
+  bgTheme: BgThemeIdSchema.default('night_bamboo'),
 });
 export type LevelTheme = z.infer<typeof LevelThemeSchema>;
 
@@ -71,7 +73,11 @@ export const LevelSchema = z
     goalX: z.number().positive().optional(),
     chunkMeta: ChunkMetaSchema.optional(),
     spawnY: z.number().default(360),
-    theme: LevelThemeSchema.default({ bgColor: '#090d16', accentColor: '#00f0ff' }),
+    theme: LevelThemeSchema.default({
+      bgColor: '#090d16',
+      accentColor: '#00f0ff',
+      bgTheme: 'night_bamboo',
+    }),
     platforms: z.array(PlatformSchema).default([]),
     enemies: z.array(EnemySpawnSchema).default([]),
     treasures: z.array(TreasureSpawnSchema).default([]),
@@ -99,5 +105,6 @@ export const ProjectDataSchema = z.object({
   version: z.literal(1).default(1),
   stages: z.array(LevelSchema).default([]),
   chunks: z.array(LevelSchema).default([]),
+  textures: z.record(z.string(), z.string()).default({}),
 });
 export type ProjectData = z.infer<typeof ProjectDataSchema>;
