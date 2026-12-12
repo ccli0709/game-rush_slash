@@ -1,14 +1,15 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { Smartphone } from 'lucide-react';
 import { useGameStore } from './store/gameStore.ts';
 import { GameCanvas } from './ui/GameCanvas.tsx';
 import { StageSelect } from './ui/StageSelect.tsx';
 import { useViewportGuard } from './ui/useViewportGuard.ts';
 
+const EditorView = lazy(() => import('./editor/EditorView.tsx'));
+
 export function App() {
   const screen = useGameStore((s) => s.screen);
   const hydrate = useGameStore((s) => s.hydrate);
-  const backToMenu = useGameStore((s) => s.backToMenu);
   const { width, height, isPortraitBlocked } = useViewportGuard();
 
   useEffect(() => {
@@ -21,33 +22,24 @@ export function App() {
     content = <GameCanvas />;
   } else if (screen === 'editor') {
     content = (
-      <main
-        style={{
-          display: 'grid',
-          placeItems: 'center',
-          width: `${width}px`,
-          height: `${height}px`,
-          fontFamily: 'system-ui, sans-serif',
-        }}
-      >
-        <div style={{ textAlign: 'center' }}>
-          <h2 style={{ color: '#c084fc' }}>後台地圖編輯器（M4 即將實作）</h2>
-          <button
-            type="button"
-            onClick={backToMenu}
+      <Suspense
+        fallback={
+          <div
             style={{
-              padding: '10px 18px',
-              borderRadius: 8,
-              border: '1px solid #334155',
-              background: '#1e293b',
-              color: '#f8fafc',
-              cursor: 'pointer',
+              display: 'grid',
+              placeItems: 'center',
+              width: `${width}px`,
+              height: `${height}px`,
+              color: '#94a3b8',
+              fontFamily: 'system-ui, sans-serif',
             }}
           >
-            返回選單
-          </button>
-        </div>
-      </main>
+            載入後台地圖編輯器...
+          </div>
+        }
+      >
+        <EditorView />
+      </Suspense>
     );
   } else {
     content = <StageSelect />;

@@ -1,5 +1,27 @@
+import { useEffect, useRef, useState } from 'react';
 import { Flame, Heart, RotateCcw, ShieldAlert, Sparkles, Sword, Volume2, VolumeX, Wrench } from 'lucide-react';
 import { MAX_ULTIMATE_ENERGY } from '../core/index.ts';
+
+function computeClearRank(hp: number, maxHp: number, score: number): { rank: string; color: string } {
+  const hpRatio = maxHp > 0 ? hp / maxHp : 0;
+  if (hpRatio >= 0.8 && score >= 4000) return { rank: 'S', color: '#facc15' };
+  if (hpRatio >= 0.6 && score >= 2800) return { rank: 'A', color: '#34d399' };
+  if (hpRatio >= 0.4) return { rank: 'B', color: '#38bdf8' };
+  return { rank: 'C', color: '#cbd5e1' };
+}
+
+function getWeaponBannerText(lv: number): string {
+  if (lv === 2) return 'WEAPON Lv.2 — 雙連斬・範圍擴大!';
+  if (lv === 3) return 'WEAPON Lv.3 — 穿透劍氣解鎖!';
+  if (lv === 4) return 'WEAPON Lv.4 — 雙重劍氣・消彈!';
+  return `WEAPON Lv.${lv} — 極限威力提升!`;
+}
+
+function getUltimateBannerText(lv: number): string {
+  if (lv === 2) return 'ULTIMATE Lv.2 — 全屏裂空切片!';
+  if (lv === 3) return 'ULTIMATE Lv.3 — 極限超載覺醒!';
+  return `ULTIMATE Lv.${lv} — 超載延長・威力暴增!`;
+}
 
 export interface HudSnapshot {
   status: 'playing' | 'cleared' | 'gameover';
@@ -35,6 +57,33 @@ export function GameHUD({
   onBack,
 }: GameHUDProps) {
   const ultReady = hud.energy >= MAX_ULTIMATE_ENERGY;
+  const prevWeaponRef = useRef(hud.weaponLevel);
+  const prevUltRef = useRef(hud.ultimateLevel);
+  const [banner, setBanner] = useState<{ text: string; color: string } | null>(null);
+
+  useEffect(() => {
+    if (hud.weaponLevel > prevWeaponRef.current) {
+      setBanner({ text: getWeaponBannerText(hud.weaponLevel), color: '#22d3ee' });
+      const timer = setTimeout(() => setBanner(null), 2200);
+      prevWeaponRef.current = hud.weaponLevel;
+      return () => clearTimeout(timer);
+    }
+    prevWeaponRef.current = hud.weaponLevel;
+    return undefined;
+  }, [hud.weaponLevel]);
+
+  useEffect(() => {
+    if (hud.ultimateLevel > prevUltRef.current) {
+      setBanner({ text: getUltimateBannerText(hud.ultimateLevel), color: '#facc15' });
+      const timer = setTimeout(() => setBanner(null), 2400);
+      prevUltRef.current = hud.ultimateLevel;
+      return () => clearTimeout(timer);
+    }
+    prevUltRef.current = hud.ultimateLevel;
+    return undefined;
+  }, [hud.ultimateLevel]);
+
+  const clearRank = computeClearRank(hud.hp, hud.maxHp, hud.score);
 
   return (
     <div
@@ -242,6 +291,30 @@ export function GameHUD({
         </div>
       </div>
 
+      {/* 升級進化提示徽章 */}
+      {banner && hud.status === 'playing' && (
+        <div
+          style={{
+            position: 'absolute',
+            top: 86,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            background: 'rgba(9, 13, 22, 0.9)',
+            border: `2px solid ${banner.color}`,
+            color: banner.color,
+            padding: '8px 20px',
+            borderRadius: 999,
+            fontSize: 15,
+            fontWeight: 900,
+            letterSpacing: '0.06em',
+            boxShadow: `0 0 24px ${banner.color}66`,
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {banner.text}
+        </div>
+      )}
+
       {/* 底部操作提示 */}
       {hud.status === 'playing' && (
         <div
@@ -292,6 +365,23 @@ export function GameHUD({
             <h2 style={{ margin: '0 0 8px', fontSize: 26, color: '#f8fafc' }}>
               {hud.status === 'cleared' ? 'STAGE CLEAR!' : 'GAME OVER'}
             </h2>
+            {hud.status === 'cleared' && (
+              <div
+                style={{
+                  display: 'inline-block',
+                  marginBottom: 12,
+                  padding: '4px 16px',
+                  borderRadius: 999,
+                  border: `2px solid ${clearRank.color}`,
+                  color: clearRank.color,
+                  fontSize: 18,
+                  fontWeight: 900,
+                  letterSpacing: '0.08em',
+                }}
+              >
+                RANK {clearRank.rank}
+              </div>
+            )}
             <p style={{ margin: '0 0 20px', color: '#94a3b8', fontSize: 14 }}>
               分數：<strong style={{ color: '#facc15' }}>{hud.score.toLocaleString()}</strong> ｜ 推進距離：
               <strong style={{ color: '#38bdf8' }}>{Math.floor(hud.distance)} m</strong>

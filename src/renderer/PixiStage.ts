@@ -20,9 +20,12 @@ export class PixiStage {
   private terrainGraphics = new Graphics();
   private entityGraphics = new Graphics();
   private fxGraphics = new Graphics();
+  private flashGraphics = new Graphics();
   private particles = new ParticleFx();
   private shakeTimer = 0;
   private shakeIntensity = 0;
+  private flashAlpha = 0;
+  private flashColor = 0xffffff;
   private accentColor = 0x00f0ff;
   private bgColor = 0x090d16;
   private trailPoints: Array<{ x: number; y: number }> = [];
@@ -54,7 +57,7 @@ export class PixiStage {
     host.appendChild(app.canvas);
 
     this.worldContainer.addChild(this.terrainGraphics, this.entityGraphics, this.fxGraphics);
-    app.stage.addChild(this.bgGraphics, this.worldContainer);
+    app.stage.addChild(this.bgGraphics, this.worldContainer, this.flashGraphics);
   }
 
   destroy(): void {
@@ -105,6 +108,8 @@ export class PixiStage {
           break;
         case 'ultimate':
           this.triggerShake(0.28, 11);
+          this.flashColor = ev.kind === 'overdrive' ? 0xfacc15 : 0xe9d5ff;
+          this.flashAlpha = 0.55;
           this.particles.spawnBurst(ev.x, ev.y, 0xc084fc, 28, 420);
           if (ev.kind === 'shockwave_nova' || ev.kind === 'overdrive') {
             this.particles.spawnScreenSlices(state.cameraX, viewW, viewH);
@@ -112,6 +117,8 @@ export class PixiStage {
           break;
         case 'player_hurt':
           this.triggerShake(0.22, 9);
+          this.flashColor = 0xef4444;
+          this.flashAlpha = 0.3;
           this.particles.spawnBurst(ev.x, ev.y, 0xef4444, 18, 280);
           break;
       }
@@ -142,6 +149,15 @@ export class PixiStage {
 
     // 6. 更新並繪製粒子
     this.particles.updateAndDraw(this.fxGraphics, dt);
+
+    // 7. 全螢幕閃白衰減（大招爆發 / 受傷回饋）
+    this.flashGraphics.clear();
+    if (this.flashAlpha > 0.01) {
+      this.flashGraphics
+        .rect(0, 0, viewW, viewH)
+        .fill({ color: this.flashColor, alpha: this.flashAlpha });
+      this.flashAlpha = Math.max(0, this.flashAlpha - dt * 2.2);
+    }
   }
 
   private triggerShake(duration: number, intensity: number): void {
@@ -330,6 +346,16 @@ export class PixiStage {
       g.rect(pt.x - p.width * 0.35, pt.y - p.height * 0.35, p.width * 0.7, p.height * 0.7).fill({
         color: bodyColor,
         alpha,
+      });
+    }
+
+    // 超載狀態脈動光環
+    if (isOverdrive) {
+      const auraR = 30 + Math.sin(state.timeSec * 14) * 5;
+      g.circle(p.x + p.width / 2, p.y + p.height / 2, auraR).stroke({
+        width: 2.5,
+        color: 0xfacc15,
+        alpha: 0.65,
       });
     }
 

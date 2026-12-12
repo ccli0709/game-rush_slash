@@ -75,5 +75,56 @@
       { "id": "h1", "kind": "spike", "x": 1780, "y": 430, "width": 64 },
       { "id": "h2", "kind": "spike", "x": 3200, "y": 420, "width": 80 }
     ]
+  },
+  {
+    "id": "stage-3",
+    "name": "03 / 超載終局",
+    "mode": "stage",
+    "goalX": 4600,
+    "spawnY": 380,
+    "theme": {
+      "bgColor": "#070b14",
+      "accentColor": "#a855f7"
+    },
+    "platforms": [
+      { "id": "p1", "x": 0, "y": 460, "width": 760, "height": 48, "type": "solid" },
+      { "id": "p2", "x": 860, "y": 400, "width": 440, "height": 32, "type": "solid" },
+      { "id": "p3", "x": 960, "y": 288, "width": 260, "height": 18, "type": "oneway" },
+      { "id": "p4", "x": 1400, "y": 448, "width": 820, "height": 48, "type": "solid" },
+      { "id": "p5", "x": 1580, "y": 320, "width": 320, "height": 18, "type": "oneway" },
+      { "id": "p6", "x": 2340, "y": 384, "width": 520, "height": 32, "type": "solid" },
+      { "id": "p7", "x": 2960, "y": 460, "width": 900, "height": 48, "type": "solid" },
+      { "id": "p8", "x": 3180, "y": 336, "width": 440, "height": 18, "type": "oneway" },
+      { "id": "p9", "x": 3960, "y": 420, "width": 820, "height": 48, "type": "solid" }
+    ],
+    "enemies": [
+      { "id": "e1", "kind": "walker", "x": 460, "y": 424, "hp": 16, "patrolRange": 80 },
+      { "id": "e2", "kind": "charger", "x": 1180, "y": 364, "hp": 22, "patrolRange": 0 },
+      { "id": "e3", "kind": "turret", "x": 1760, "y": 282, "hp": 26, "patrolRange": 0 },
+      { "id": "e4", "kind": "flyer", "x": 2080, "y": 280, "hp": 20, "patrolRange": 0 },
+      { "id": "e5", "kind": "charger", "x": 2680, "y": 348, "hp": 26, "patrolRange": 0 },
+      { "id": "e6", "kind": "turret", "x": 3380, "y": 298, "hp": 28, "patrolRange": 0 },
+      { "id": "e7", "kind": "walker", "x": 3420, "y": 424, "hp": 24, "patrolRange": 140 },
+      { "id": "e8", "kind": "flyer", "x": 3760, "y": 260, "hp": 24, "patrolRange": 0 },
+      { "id": "e9", "kind": "charger", "x": 4280, "y": 384, "hp": 30, "patrolRange": 0 },
+      { "id": "e10", "kind": "turret", "x": 4420, "y": 382, "hp": 32, "patrolRange": 0 }
+    ],
+    "treasures": [
+      { "id": "t1", "kind": "weapon_core", "x": 260, "y": 416 },
+      { "id": "t2", "kind": "ultimate_core", "x": 620, "y": 416 },
+      { "id": "t3", "kind": "weapon_core", "x": 1060, "y": 244 },
+      { "id": "t4", "kind": "gem", "x": 1660, "y": 276 },
+      { "id": "t5", "kind": "weapon_core", "x": 1820, "y": 276 },
+      { "id": "t6", "kind": "ultimate_core", "x": 2520, "y": 340 },
+      { "id": "t7", "kind": "heal", "x": 3060, "y": 416 },
+      { "id": "t8", "kind": "ultimate_core", "x": 3520, "y": 292 },
+      { "id": "t9", "kind": "gem", "x": 4100, "y": 376 }
+    ],
+    "hazards": [
+      { "id": "h1", "kind": "spike", "x": 1520, "y": 428, "width": 64 },
+      { "id": "h2", "kind": "spike", "x": 2420, "y": 364, "width": 48 },
+      { "id": "h3", "kind": "spike", "x": 3260, "y": 440, "width": 64 },
+      { "id": "h4", "kind": "spike", "x": 3600, "y": 440, "width": 64 }
+    ]
   }
 ]
