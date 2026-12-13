@@ -49,6 +49,8 @@ export default function EditorView() {
   const saveProject = useGameStore((s) => s.saveProject);
   const startStage = useGameStore((s) => s.startStage);
   const backToMenu = useGameStore((s) => s.backToMenu);
+  const isAdmin = useGameStore((s) => s.isAdmin);
+  const canEdit = import.meta.env.DEV || isAdmin;
 
   const draft = useEditorStore((s) => s.draft);
   const tool = useEditorStore((s) => s.tool);
@@ -99,6 +101,7 @@ export default function EditorView() {
 
   // 快捷鍵：Undo/Redo 與 Delete
   useEffect(() => {
+    if (!canEdit) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
@@ -115,9 +118,13 @@ export default function EditorView() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [undo, redo, selected, deleteEntity]);
+  }, [canEdit, undo, redo, selected, deleteEntity]);
 
   const handleSaveToIdb = async (): Promise<boolean> => {
+    if (!canEdit) {
+      showToast('目前為唯讀展示模式，僅管理員可修改');
+      return false;
+    }
     const parsed = LevelSchema.safeParse(draft);
     if (!parsed.success) {
       showToast(`儲存失敗：${parsed.error.issues[0]?.message ?? '格式錯誤'}`);
@@ -130,10 +137,12 @@ export default function EditorView() {
   };
 
   const handlePlaytest = async (fromCameraCenter: boolean) => {
-    const ok = await handleSaveToIdb();
-    if (!ok) return;
+    if (canEdit) {
+      const ok = await handleSaveToIdb();
+      if (!ok) return;
+    }
     if (draft.mode === 'chunk') {
-      showToast('Chunk 片段已儲存！提示：Chunk 僅供無限模式拼接，可切換為 Stage 進行單關試玩');
+      showToast('Chunk 片段僅供無限模式拼接，可切換為 Stage 進行單關試玩');
       return;
     }
     const startX = fromCameraCenter ? Math.max(64, Math.round(cameraX + 360 / zoom)) : 64;
@@ -233,19 +242,31 @@ export default function EditorView() {
             </optgroup>
           </select>
 
-          <button type="button" onClick={() => createBlankLevel('stage')} style={btnStyle} title="新增 Stage">
+          <button
+            type="button"
+            disabled={!canEdit}
+            onClick={() => createBlankLevel('stage')}
+            style={{ ...btnStyle, opacity: canEdit ? 1 : 0.45 }}
+            title={canEdit ? '新增 Stage' : '唯讀展示模式'}
+          >
             <FolderPlus size={15} /> +關卡
           </button>
-          <button type="button" onClick={() => createBlankLevel('chunk')} style={btnStyle} title="新增 Chunk">
+          <button
+            type="button"
+            disabled={!canEdit}
+            onClick={() => createBlankLevel('chunk')}
+            style={{ ...btnStyle, opacity: canEdit ? 1 : 0.45 }}
+            title={canEdit ? '新增 Chunk' : '唯讀展示模式'}
+          >
             <FolderPlus size={15} /> +Chunk
           </button>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <button type="button" disabled={!canUndo} onClick={() => undo()} style={btnStyle} title="復原 (Ctrl+Z)">
+          <button type="button" disabled={!canEdit || !canUndo} onClick={() => undo()} style={btnStyle} title="復原 (Ctrl+Z)">
             <Undo2 size={15} />
           </button>
-          <button type="button" disabled={!canRedo} onClick={() => redo()} style={btnStyle} title="重做 (Ctrl+Y)">
+          <button type="button" disabled={!canEdit || !canRedo} onClick={() => redo()} style={btnStyle} title="重做 (Ctrl+Y)">
             <Redo2 size={15} />
           </button>
 
@@ -273,13 +294,24 @@ export default function EditorView() {
             <ImageIcon size={15} /> 貼圖管理
           </button>
 
-          <button type="button" onClick={() => void handleSaveToIdb()} style={{ ...btnStyle, borderColor: dirty ? '#facc15' : '#334155' }}>
-            <Save size={15} /> {dirty ? '儲存*' : '已存'}
+          <button
+            type="button"
+            disabled={!canEdit}
+            onClick={() => void handleSaveToIdb()}
+            style={{ ...btnStyle, borderColor: dirty && canEdit ? '#facc15' : '#334155', opacity: canEdit ? 1 : 0.45 }}
+          >
+            <Save size={15} /> {canEdit ? (dirty ? '儲存*' : '已存') : '唯讀'}
           </button>
           <button type="button" onClick={() => downloadJson(`${draft.id}.json`, draft)} style={btnStyle} title="匯出目前關卡 JSON">
             <Download size={15} /> 匯出
           </button>
-          <button type="button" onClick={() => fileInputRef.current?.click()} style={btnStyle} title="匯入 JSON">
+          <button
+            type="button"
+            disabled={!canEdit}
+            onClick={() => fileInputRef.current?.click()}
+            style={{ ...btnStyle, opacity: canEdit ? 1 : 0.45 }}
+            title={canEdit ? '匯入 JSON' : '唯讀展示模式'}
+          >
             <Upload size={15} /> 匯入
           </button>
           <input ref={fileInputRef} type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={handleImportFile} />
@@ -311,6 +343,25 @@ export default function EditorView() {
         </div>
       </header>
 
+      {/* 唯讀展示提示橫幅（Production 非 Admin） */}
+      {!canEdit && (
+        <div
+          style={{
+            padding: '6px 14px',
+            background: 'rgba(113, 63, 18, 0.38)',
+            borderBottom: '1px solid rgba(250, 204, 21, 0.35)',
+            color: '#fde047',
+            fontSize: 12,
+            fontWeight: 700,
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+          }}
+        >
+          <span>展示模式（唯讀）— 可瀏覽真實關卡結構、檢視屬性、切換拋物線輔助線與試玩；僅管理員可修改。</span>
+        </div>
+      )}
+
       {/* 主體三欄 */}
       <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
         {/* 左側工具箱 */}
@@ -324,6 +375,8 @@ export default function EditorView() {
             display: 'flex',
             flexDirection: 'column',
             gap: 6,
+            opacity: canEdit ? 1 : 0.5,
+            pointerEvents: canEdit ? 'auto' : 'none',
           }}
         >
           {TOOL_ITEMS.map((item) => {
@@ -365,6 +418,7 @@ export default function EditorView() {
 
         {/* 中央畫布 */}
         <EditorCanvas
+          readOnly={!canEdit}
           disableKeyboardPan={showTextureManager}
           onCursorWorldChange={(x, y) => setCursorWorld({ x, y })}
         />
@@ -378,6 +432,8 @@ export default function EditorView() {
             padding: 12,
             overflowY: 'auto',
             fontSize: 12,
+            pointerEvents: canEdit ? 'auto' : 'none',
+            opacity: canEdit ? 1 : 0.75,
           }}
         >
           <h4 style={{ margin: '0 0 10px', color: '#38bdf8' }}>關卡屬性</h4>

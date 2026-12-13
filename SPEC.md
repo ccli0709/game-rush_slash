@@ -26,7 +26,9 @@
 | **單元測試** | `node:test` | Node 內建 | 純邏輯核心與物理/戰鬥引擎的決定性（Deterministic）單元測試 |
 | **狀態管理** | Zustand + Zundo | `^5.1.0` / `^2.3.0` | 全域遊戲與編輯器狀態管理；Zundo 專責編輯器 Undo / Redo |
 | **Schema 驗證** | Zod | `^4.6.7` | **單一真實來源**：關卡/Chunk JSON 驗證、預設值補齊與 `z.infer` 型別推導 |
-| **本地持久化** | `idb-keyval` | `^6.3.0` | IndexedDB 儲存自訂關卡、最高分紀錄與編輯器自動暫存 |
+| **本地持久化** | `idb-keyval` | `^6.3.0` | IndexedDB 儲存自訂關卡、最高分離線快取與編輯器自動暫存 |
+| **雲端後端 / BaaS** | **Supabase**（`@supabase/supabase-js`） | `^2.x` | PostgreSQL、Anonymous Auth（點開即玩）、Email/Password Admin 登入、RLS 權限控管與 RPC 防作弊結算 |
+| **前端路由** | 自訂 `useHashRoute` | 內建 | Hash Routing（`#/`、`#/play/...`、`#/editor`、`#/admin`），相容 GitHub Pages sub-path 不 404 |
 | **Dev 直寫插件** | 自訂 Vite Middleware | 內建 | 開發模式下透過 `POST /__dev/save-level` 直接覆寫專案預設 JSON |
 | **2D 渲染引擎** | **PixiJS** | `^8.x` | WebGL2 2D 渲染、`PIXI.Graphics` 幾何向量繪製、刀光拖尾、粒子與濾鏡（Glow/Shake） |
 | **音效引擎** | **Web Audio API** | 瀏覽器內建 | 零外部音檔依賴，程式合成揮砍、命中、跳躍、拾寶與大招爆發音效 |
@@ -222,10 +224,56 @@ export const LevelSchema = z.object({
 
 ---
 
-## 7. 開發里程碑（Milestones）
+## 7. 線上部署、雲端排行榜、評價與後台權限規格
 
-- **M1｜專案骨架與 Core Schema**：初始化 Vite + React 19 + TS 7 + Oxlint + `node:test`；完成 `core/` Zod Schemas、物理常數與單元測試。
+### 7.1 靜態部署與 Hash Routing
+- 維持 **GitHub Pages** 部署（`.github/workflows/deploy.yml`），點擊網址即可在瀏覽器遊玩。
+- 為相容 `/<repo-name>/` sub-path 且避免重新整理 404，採用 **Hash Routing** 雙向同步 `gameStore.ts` 的 `screen` 狀態：
+  - `#/` → 主選單（`menu`）
+  - `#/play/endless`、`#/play/:stageId` → 遊玩畫面（`playing`）
+  - `#/editor` → 關卡編輯器（`editor`）
+  - `#/admin` → 管理後台（`admin`）
+
+### 7.2 權限分流與編輯器唯讀展示
+- **漸進式身分**：玩家進入網站時於背景呼叫 **Supabase Anonymous Sign-In** 取得持久 `user_id`，免登入即可遊玩；首次上榜或評價時再引導填寫暱稱。
+- **Admin 登入**：使用 Supabase Email/Password 登入，並由資料庫 `profiles.role = 'admin'` 與 **RLS（Row Level Security）** 驗證（前端隱藏按鈕僅為 UX，真正控管由 RLS 把關）。
+- **`#/editor`（關卡編輯器）**：
+  - **非 Admin**：直接載入**真實關卡資料的唯讀展示版**（可檢視結構、屬性、背景主題並試玩），所有新增／修改／刪除／儲存／發布操作停用並標示「唯讀展示」。
+  - **Admin**：完整編輯與儲存／發布權限。
+- **`#/admin`（管理後台）**：
+  - **非 Admin**：顯示「權限不足（請登入管理員）」與管理員登入表單。
+  - **Admin**：管理玩家（Ban / Unban）、排行榜與 `is_flagged` 異常分數審核（放行／刪除）、關卡評價（隱藏／顯示留言）。
+
+### 7.3 資料庫 Schema（Supabase PostgreSQL）
+- `profiles`：`id (uuid)`、`nickname`、`role ('player' | 'admin')`、`is_banned`、`created_at`
+- `game_runs`：`run_id (uuid)`、`user_id`、`stage_id`、`started_at`、`consumed`、`client_time_sec`、`server_elapsed_ms`、`score`、`distance`、`kills`、`max_combo`、`treasures_collected`、`is_flagged`、`flag_reason`
+- `high_scores`：`user_id`、`stage_id`（無限模式為 `'endless'`）、`best_score`、`best_time_ms`、`kills`、`max_combo`、`is_flagged`、`updated_at`（複合主鍵 `(user_id, stage_id)`）
+- `stage_ratings`：`user_id`、`stage_id`、`stars (1..5)`、`comment (<=300 字)`、`is_hidden`、`updated_at`（複合主鍵 `(user_id, stage_id)`）
+
+### 7.4 純前端遊戲防作弊層級（MVP 定案）
+採用 **`start_run` 一次性 nonce + server 端時間/數值上限 + Shadow Flagging**：
+1. 關閉 `high_scores` 前端直接 `INSERT / UPDATE` 權限，強制透過 `SECURITY DEFINER` RPC `submit_score` 寫入。
+2. 開局呼叫 `start_run(stage_id)` 簽發一次性 `run_id`（記錄 server `started_at`），結算僅能消費一次。
+3. **硬檢查**：封鎖 `is_banned = true`、無效／已消費／過期 `run_id`、同玩家 5 秒 Rate Limit、負數分數。
+4. **時間與數值檢查**：比對 `client_time_sec` 與 `server_elapsed_ms`、關卡理論最短通關時間與距離、依 `distance`/`kills`/`treasures`/`max_combo` 估算分數上限。
+5. **影子標記（Shadow Flagging）**：介於正常與明顯不可能之間的可疑紀錄不直接報錯洩漏門檻，寫入 `is_flagged = true` 並隱藏於公開排行榜，進入 `#/admin` 待審佇列由管理員決定放行或刪除。
+6. 保留 `SimulationState` 統計欄位（`maxCombo`、`kills`、`treasuresCollected`），未來若需升級至 deterministic `input replay` 重跑驗證可直接沿用。
+
+---
+
+## 8. 開發里程碑（Milestones）
+
+### 核心遊戲（已完成）
+- **M1｜專案骨架與 Core Schema**：初始化 Vite + React 19 + TS + Oxlint + `node:test`；完成 `core/` Zod Schemas、物理常數與單元測試。
 - **M2｜純邏輯模擬引擎**：實作 `Simulation.ts`、`Physics.ts`（跳躍寬容/單向平台）、`Combat.ts`（雙軌升級/劍氣/大招/頓幀）、`EnemyAI.ts`，並以 `node:test` 跑通無頭（Headless）模擬測試。
 - **M3｜PixiJS v8 渲染與音效**：建置 `PixiStage`、幾何向量繪製、刀光拖尾、粒子特效與 Web Audio 合成音效，完成完整可遊玩的關卡模式。
 - **M4｜後台地圖編輯器**：實作 `React.lazy` 編輯器、網格畫布、Zundo Undo/Redo、Ghost Arc 拋物線、即時試玩與 IndexedDB + Vite Dev 直寫。
 - **M5｜無限模式與打磨**：實作 `ChunkMixer.ts` 動態拼接、製作預設教學關卡與多組標準 Chunk、微調打擊感與 `npm run build` 拆包優化。
+
+### 線上化、排行榜、評價與後台（進行中）
+- **Online M0｜Supabase Schema 與 RPC**：建表（`profiles`、`game_runs`、`high_scores`、`stage_ratings`）、RLS、`is_admin()`、`start_run`、`submit_score`、`upsert_rating` 與設定說明（`supabase/migrations/001_init.sql`、`supabase/README.md`）。
+- **Online M1｜Hash 路由 + 身分 + 統計欄位**：實作 `useHashRoute`、`src/lib/supabase.ts`（缺 env 優雅降級為離線模式）、背景匿名登入與 `isAdmin` 狀態；`SimulationState` 補 `maxCombo`、`kills`、`treasuresCollected`。
+- **Online M2｜分數上榜 + 防作弊串接**：開局 `start_run`、結算 `submit_score`（保留 `idb-keyval` 離線快取）、`LeaderboardModal`（Top 10 + 自己名次 + 暱稱設定）。
+- **Online M3｜關卡評價系統**：結算與選關頁面整合 1–5 星評價、短評與平均星等展示（`StageRatingPanel`），過濾 `is_hidden`。
+- **Online M4｜編輯器唯讀展示 + 管理後台**：`EditorView` 依 `isAdmin` 切換唯讀展示／完整編輯；新增 lazy-loaded `#/admin`（未授權顯示「權限不足（請登入管理員）」＋登入表單，Admin 管理 Ban、異常分數審核、留言隱藏）。
+- **Online M5｜CI/CD 與驗證**：更新 `.github/workflows/deploy.yml` 注入 `VITE_SUPABASE_*`、新增 `supabase-keepalive.yml` 防休眠排程，跑通 `npm test`、`npm run lint`、`npm run build`。

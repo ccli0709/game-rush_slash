@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Flame, Heart, Pause, Play, RotateCcw, ShieldAlert, Sparkles, Sword, Volume2, VolumeX, Wrench } from 'lucide-react';
+import { Flame, Heart, Pause, Play, RotateCcw, ShieldAlert, Sparkles, Sword, Trophy, Volume2, VolumeX, Wrench } from 'lucide-react';
 import { MAX_ULTIMATE_ENERGY } from '../core/index.ts';
+import { StageRatingPanel } from './StageRatingPanel.tsx';
 
 function computeClearRank(hp: number, maxHp: number, score: number): { rank: string; color: string } {
   const hpRatio = maxHp > 0 ? hp / maxHp : 0;
@@ -43,6 +44,10 @@ interface GameHUDProps {
   paused?: boolean;
   isMobile?: boolean;
   returnToEditor?: boolean;
+  stageId?: string;
+  stageName?: string;
+  scoreSyncStatus?: 'idle' | 'syncing' | 'saved' | 'new_best' | 'offline' | 'error';
+  onOpenLeaderboard?: () => void;
   onToggleMute: () => void;
   onTogglePause: () => void;
   onUltimate: () => void;
@@ -56,6 +61,10 @@ export function GameHUD({
   paused = false,
   isMobile = false,
   returnToEditor,
+  stageId,
+  stageName,
+  scoreSyncStatus = 'idle',
+  onOpenLeaderboard,
   onToggleMute,
   onTogglePause,
   onUltimate,
@@ -506,11 +515,34 @@ export function GameHUD({
                 RANK {clearRank.rank}
               </div>
             )}
-            <p style={{ margin: '0 0 20px', color: '#94a3b8', fontSize: 14 }}>
+            <p style={{ margin: '0 0 8px', color: '#94a3b8', fontSize: 14 }}>
               分數：<strong style={{ color: '#facc15' }}>{hud.score.toLocaleString()}</strong> ｜ 推進距離：
               <strong style={{ color: '#38bdf8' }}>{Math.floor(hud.distance)} m</strong>
             </p>
-            <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
+            {!returnToEditor && scoreSyncStatus !== 'idle' && (
+              <div
+                style={{
+                  marginBottom: 14,
+                  fontSize: 12,
+                  fontWeight: 700,
+                  color:
+                    scoreSyncStatus === 'new_best'
+                      ? '#facc15'
+                      : scoreSyncStatus === 'saved'
+                        ? '#34d399'
+                        : scoreSyncStatus === 'error'
+                          ? '#f87171'
+                          : '#94a3b8',
+                }}
+              >
+                {scoreSyncStatus === 'syncing' && '正在上傳成績...'}
+                {scoreSyncStatus === 'new_best' && '新紀錄已更新至雲端排行榜！'}
+                {scoreSyncStatus === 'saved' && '成績已記錄（未超過個人最佳）'}
+                {scoreSyncStatus === 'offline' && '離線模式：成績已暫存於本機'}
+                {scoreSyncStatus === 'error' && '雲端同步失敗（本機已暫存）'}
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
               <button
                 type="button"
                 onClick={onRetry}
@@ -529,6 +561,26 @@ export function GameHUD({
               >
                 <RotateCcw size={16} /> 再來一次
               </button>
+              {!returnToEditor && onOpenLeaderboard && (
+                <button
+                  type="button"
+                  onClick={onOpenLeaderboard}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '10px 16px',
+                    borderRadius: 8,
+                    border: '1px solid rgba(250, 204, 21, 0.5)',
+                    background: 'rgba(113, 63, 18, 0.35)',
+                    color: '#fde047',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <Trophy size={16} /> 排行榜
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onBack}
@@ -554,6 +606,9 @@ export function GameHUD({
                 )}
               </button>
             </div>
+            {!returnToEditor && stageId && stageName && stageId !== 'endless' && (
+              <StageRatingPanel stageId={stageId} stageName={stageName} compact />
+            )}
           </div>
         </div>
       )}

@@ -120,7 +120,10 @@ export interface SimulationState {
   prevChunkExitY: number;
   score: number;
   combo: number;
+  maxCombo: number;
   comboTimer: number;
+  kills: number;
+  treasuresCollected: number;
   distance: number;
   startX: number;
   nextEntitySeq: number;

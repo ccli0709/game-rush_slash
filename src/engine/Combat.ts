@@ -29,7 +29,11 @@ function applyDamageToEnemy(
   const killed = enemy.hp <= 0;
   if (killed) {
     enemy.alive = false;
+    state.kills += 1;
     state.combo += 1;
+    if (state.combo > state.maxCombo) {
+      state.maxCombo = state.combo;
+    }
     state.comboTimer = COMBO_TIMEOUT_SEC;
     state.score += 100 * Math.min(5, Math.max(1, state.combo));
     if (!fromUltimate) {
@@ -234,6 +238,7 @@ export function stepCombat(state: SimulationState, input: PlayerInput): void {
     if (treasure.collected) continue;
     if (rectsOverlap(player, treasure)) {
       treasure.collected = true;
+      state.treasuresCollected += 1;
       switch (treasure.kind) {
         case 'weapon_core':
           player.weaponLevel += 1;

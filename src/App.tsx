@@ -1,20 +1,33 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { Smartphone } from 'lucide-react';
 import { useGameStore } from './store/gameStore.ts';
+import { parseHashRoute } from './lib/useHashRoute.ts';
 import { GameCanvas } from './ui/GameCanvas.tsx';
 import { StageSelect } from './ui/StageSelect.tsx';
 import { useViewportGuard } from './ui/useViewportGuard.ts';
 
 const EditorView = lazy(() => import('./editor/EditorView.tsx'));
+const AdminView = lazy(() => import('./admin/AdminView.tsx'));
 
 export function App() {
   const screen = useGameStore((s) => s.screen);
   const hydrate = useGameStore((s) => s.hydrate);
+  const applyRouteState = useGameStore((s) => s.applyRouteState);
   const { width, height, isPortraitBlocked } = useViewportGuard();
 
   useEffect(() => {
     void hydrate();
   }, [hydrate]);
+
+  useEffect(() => {
+    const syncFromHash = () => {
+      const parsed = parseHashRoute(window.location.hash);
+      applyRouteState(parsed.screen, { mode: parsed.mode, stageId: parsed.stageId });
+    };
+    syncFromHash();
+    window.addEventListener('hashchange', syncFromHash);
+    return () => window.removeEventListener('hashchange', syncFromHash);
+  }, [applyRouteState]);
 
   let content: React.ReactNode;
 
@@ -39,6 +52,27 @@ export function App() {
         }
       >
         <EditorView />
+      </Suspense>
+    );
+  } else if (screen === 'admin') {
+    content = (
+      <Suspense
+        fallback={
+          <div
+            style={{
+              display: 'grid',
+              placeItems: 'center',
+              width: `${width}px`,
+              height: `${height}px`,
+              color: '#94a3b8',
+              fontFamily: 'system-ui, sans-serif',
+            }}
+          >
+            載入管理後台...
+          </div>
+        }
+      >
+        <AdminView />
       </Suspense>
     );
   } else {

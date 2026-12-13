@@ -11,6 +11,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "idb-keyval": "^6.2.1",
     "lucide-react": "^1.0.0",
     "pixi.js": "^8.8.0",

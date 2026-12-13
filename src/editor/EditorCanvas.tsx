@@ -5,6 +5,7 @@ import { snapValue, useEditorStore, type SelectedEntityRef } from '../store/edit
 interface EditorCanvasProps {
   onCursorWorldChange?: (x: number, y: number) => void;
   disableKeyboardPan?: boolean;
+  readOnly?: boolean;
 }
 
 type DragMode =
@@ -18,7 +19,7 @@ type DragMode =
       offsetY: number;
     };
 
-export function EditorCanvas({ onCursorWorldChange, disableKeyboardPan = false }: EditorCanvasProps) {
+export function EditorCanvas({ onCursorWorldChange, disableKeyboardPan = false, readOnly = false }: EditorCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const hostRef = useRef<HTMLDivElement | null>(null);
 
@@ -198,6 +199,19 @@ export function EditorCanvas({ onCursorWorldChange, disableKeyboardPan = false }
     const world = toWorld(e.clientX, e.clientY);
     const sx = snapValue(world.x, snapToGrid);
     const sy = snapValue(world.y, snapToGrid);
+
+    if (readOnly) {
+      const hit = hitTest(world.x, world.y);
+      setSelected(hit);
+      dragRef.current = {
+        kind: 'pan',
+        startScreenX: e.clientX,
+        startScreenY: e.clientY,
+        origCamX: cameraX,
+        origCamY: cameraY,
+      };
+      return;
+    }
 
     if (tool === 'select') {
       const hit = hitTest(world.x, world.y);

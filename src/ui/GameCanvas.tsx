@@ -9,8 +9,10 @@ import {
 } from '../engine/index.ts';
 import { PixiStage } from '../renderer/PixiStage.ts';
 import { SynthAudio } from '../renderer/SynthAudio.ts';
+import { startRun, submitScore } from '../lib/api.ts';
 import { useGameStore } from '../store/gameStore.ts';
 import { GameHUD, type HudSnapshot } from './GameHUD.tsx';
+import { LeaderboardModal } from './LeaderboardModal.tsx';
 import { useViewportGuard } from './useViewportGuard.ts';
 
 function extractHud(sim: SimulationState): HudSnapshot {
@@ -43,9 +45,12 @@ export function GameCanvas() {
   const backToMenu = useGameStore((s) => s.backToMenu);
   const openEditor = useGameStore((s) => s.openEditor);
   const updateEndlessHighScore = useGameStore((s) => s.updateEndlessHighScore);
+  const updateStageHighScore = useGameStore((s) => s.updateStageHighScore);
 
   const [runKey, setRunKey] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [showLeaderboard, setShowLeaderboard] = useState(false);
+  const [scoreSyncStatus, setScoreSyncStatus] = useState<'idle' | 'syncing' | 'saved' | 'new_best' | 'offline' | 'error'>('idle');
   const [hud, setHud] = useState<HudSnapshot>({
     status: 'playing',
     hp: 5,
@@ -94,6 +99,7 @@ export function GameCanvas() {
 
     const stageData =
       project.stages.find((s) => s.id === playConfig.stageId) ?? project.stages[0];
+    const activeStageId = playConfig.mode === 'endless' ? 'endless' : (stageData?.id ?? 'stage-1');
 
     const pixi = new PixiStage();
     let sim: SimulationState;
@@ -104,6 +110,16 @@ export function GameCanvas() {
     }
 
     setHud(extractHud(sim));
+    setScoreSyncStatus('idle');
+    setShowLeaderboard(false);
+
+    // 開局向後端申請一次性 nonce（試玩模式不記錄）
+    let activeRunId: string | null = null;
+    if (!playConfig.returnToEditor) {
+      void startRun(activeStageId, playConfig.mode, stageData?.goalX).then((id) => {
+        if (!disposed) activeRunId = id;
+      });
+    }
 
     const held = {
       jump: false,
@@ -274,9 +290,40 @@ export function GameCanvas() {
           pixi.render(sim, 0);
         } else {
           setHud(extractHud(sim));
-          if (sim.mode === 'endless' && sim.status === 'gameover' && !recordedHigh) {
+          if (sim.status !== 'playing' && !recordedHigh) {
             recordedHigh = true;
-            updateEndlessHighScore(sim.score);
+            if (sim.mode === 'endless') {
+              updateEndlessHighScore(sim.score);
+            } else {
+              updateStageHighScore(activeStageId, sim.score);
+            }
+
+            if (!playConfig.returnToEditor) {
+              if (!activeRunId) {
+                setScoreSyncStatus('offline');
+              } else {
+                setScoreSyncStatus('syncing');
+                void submitScore({
+                  runId: activeRunId,
+                  score: sim.score,
+                  clientTimeSec: sim.timeSec,
+                  distance: sim.distance,
+                  kills: sim.kills,
+                  maxCombo: sim.maxCombo,
+                  treasures: sim.treasuresCollected,
+                  cleared: sim.status === 'cleared',
+                }).then((res) => {
+                  if (disposed) return;
+                  if (res.accepted) {
+                    setScoreSyncStatus(res.newBest ? 'new_best' : 'saved');
+                  } else if (res.error === 'offline') {
+                    setScoreSyncStatus('offline');
+                  } else {
+                    setScoreSyncStatus('error');
+                  }
+                });
+              }
+            }
           }
         }
 
@@ -298,7 +345,13 @@ export function GameCanvas() {
       host.removeEventListener('contextmenu', onContextMenu);
       pixi.destroy();
     };
-  }, [project, playConfig, runKey, handleBack, updateEndlessHighScore, isPortraitBlocked]);
+  }, [project, playConfig, runKey, handleBack, updateEndlessHighScore, updateStageHighScore, isPortraitBlocked]);
+
+  const activeStageData =
+    project.stages.find((s) => s.id === playConfig.stageId) ?? project.stages[0];
+  const activeStageId = playConfig.mode === 'endless' ? 'endless' : (activeStageData?.id ?? 'stage-1');
+  const activeStageName =
+    playConfig.mode === 'endless' ? '無限跑酷模式' : (activeStageData?.name ?? activeStageId);
 
   return (
     <div
@@ -319,6 +372,10 @@ export function GameCanvas() {
         paused={paused}
         isMobile={isMobile}
         returnToEditor={playConfig.returnToEditor}
+        stageId={activeStageId}
+        stageName={activeStageName}
+        scoreSyncStatus={scoreSyncStatus}
+        onOpenLeaderboard={() => setShowLeaderboard(true)}
         onToggleMute={toggleMute}
         onTogglePause={togglePause}
         onUltimate={() => {
@@ -335,6 +392,13 @@ export function GameCanvas() {
           handleBack();
         }}
       />
+      {showLeaderboard && (
+        <LeaderboardModal
+          stageId={activeStageId}
+          title={activeStageName}
+          onClose={() => setShowLeaderboard(false)}
+        />
+      )}
     </div>
   );
 }
