@@ -262,7 +262,7 @@ export function GameCanvas() {
         lastTime = now;
         accumulator += frameDt;
 
-        const vp = pixi.getViewportSize();
+        const vp = pixi.getWorldViewportSize();
         sim.viewportWidth = vp.width;
         sim.viewportHeight = vp.height;
 

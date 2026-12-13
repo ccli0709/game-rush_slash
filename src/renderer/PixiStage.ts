@@ -271,6 +271,10 @@ export class PixiStage {
     this.textures = null;
   }
 
+  private getWorldScale(viewH: number): number {
+    return Math.max(0.45, Math.min(1.4, viewH / 640));
+  }
+
   getViewportSize(): { width: number; height: number } {
     if (!this.app) return { width: 1280, height: 720 };
     return {
@@ -279,11 +283,23 @@ export class PixiStage {
     };
   }
 
+  getWorldViewportSize(): { width: number; height: number } {
+    if (!this.app) return { width: 1280, height: 640 };
+    const scale = this.getWorldScale(this.app.screen.height);
+    return {
+      width: this.app.screen.width / scale,
+      height: this.app.screen.height / scale,
+    };
+  }
+
   render(state: SimulationState, dt: number): void {
     if (!this.app || !this.textures || this.destroyed) return;
 
     const viewW = this.app.screen.width;
     const viewH = this.app.screen.height;
+    const scale = this.getWorldScale(viewH);
+    const worldViewW = viewW / scale;
+    const worldViewH = viewH / scale;
 
     // 1. 處理事件粒子與螢幕震動
     for (const ev of state.events) {
@@ -322,7 +338,7 @@ export class PixiStage {
           this.flashAlpha = 0.55;
           this.particles.spawnBurst(ev.x, ev.y, 0xc084fc, 28, 420);
           if (ev.kind === 'shockwave_nova' || ev.kind === 'overdrive') {
-            this.particles.spawnScreenSlices(state.cameraX, viewW, viewH);
+            this.particles.spawnScreenSlices(state.cameraX, worldViewW, worldViewH);
           }
           break;
         case 'player_hurt':
@@ -346,12 +362,11 @@ export class PixiStage {
       shakeY = (Math.random() - 0.5) * 2 * this.shakeIntensity;
     }
 
-    const scale = Math.max(0.45, Math.min(1.4, viewH / 640));
     this.worldContainer.scale.set(scale);
     this.worldContainer.position.set(-state.cameraX * scale + shakeX, shakeY);
 
     // 4. 繪製地形、尖刺與終點門
-    this.drawTerrain(state, viewW / scale);
+    this.drawTerrain(state, worldViewW);
 
     // 5. 繪製實體貼圖（寶物、怪物、主角）與光效
     this.drawEntities(state);
@@ -361,7 +376,7 @@ export class PixiStage {
       this.dashSliceTimer -= dt;
       if (this.dashSliceTimer <= 0) {
         this.dashSliceTimer = 0.18;
-        this.particles.spawnScreenSlices(state.cameraX, viewW, viewH);
+        this.particles.spawnScreenSlices(state.cameraX, worldViewW, worldViewH);
       }
     } else {
       this.dashSliceTimer = 0;
