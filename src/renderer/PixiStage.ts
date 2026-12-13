@@ -11,6 +11,25 @@ import {
 import { createDefaultTextureCanvas } from './defaultTextures.ts';
 import { ParticleFx } from './ParticleFx.ts';
 
+function createHaloTexture(): Texture {
+  const size = 96;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const half = size / 2;
+    const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+    grad.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+    grad.addColorStop(0.32, 'rgba(255, 255, 255, 0.45)');
+    grad.addColorStop(0.68, 'rgba(255, 255, 255, 0.14)');
+    grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+  }
+  return Texture.from(canvas);
+}
+
 function parseHexColor(hex: string, fallback: number): number {
   const clean = hex.replace('#', '');
   const parsed = Number.parseInt(clean, 16);
@@ -127,6 +146,11 @@ export class PixiStage {
   private hazardPool: TilingSprite[] = [];
   private terrainOverlay = new Graphics();
 
+  private haloLayer = new Container();
+  private haloTexture: Texture | null = null;
+  private haloSpritePool: Sprite[] = [];
+  private playerHaloSprite: Sprite | null = null;
+
   private spriteLayer = new Container();
   private entitySpritePool: Sprite[] = [];
   private playerSprite: Sprite | null = null;
@@ -208,13 +232,20 @@ export class PixiStage {
 
     this.bgContainer.addChild(this.bgPrevGroup.container, this.bgCurrentGroup.container);
 
+    this.haloTexture = createHaloTexture();
+    this.playerHaloSprite = new Sprite(this.haloTexture);
+    this.playerHaloSprite.anchor.set(0.5, 0.5);
+    this.playerHaloSprite.tint = 0xfacc15;
+
     this.playerSprite = new Sprite(textures.player);
     this.playerSprite.anchor.set(0.5, 0.5);
 
     this.worldContainer.addChild(
       this.terrainLayer,
       this.terrainOverlay,
+      this.haloLayer,
       this.spriteLayer,
+      this.playerHaloSprite,
       this.playerSprite,
       this.entityOverlay,
       this.fxGraphics,
@@ -224,6 +255,12 @@ export class PixiStage {
 
   destroy(): void {
     this.destroyed = true;
+    if (this.haloTexture) {
+      this.haloTexture.destroy(true);
+      this.haloTexture = null;
+    }
+    this.haloSpritePool = [];
+    this.playerHaloSprite = null;
     if (this.app) {
       this.app.destroy(true);
       this.app = null;
@@ -398,6 +435,18 @@ export class PixiStage {
     return sp;
   }
 
+  private getHaloSprite(index: number): Sprite {
+    let sp = this.haloSpritePool[index];
+    if (!sp) {
+      sp = new Sprite(this.haloTexture!);
+      sp.anchor.set(0.5, 0.5);
+      this.haloSpritePool[index] = sp;
+      this.haloLayer.addChild(sp);
+    }
+    sp.visible = true;
+    return sp;
+  }
+
   private drawTerrain(state: SimulationState, worldViewW: number): void {
     const tex = this.textures!;
     const minX = state.cameraX - 200;
@@ -417,19 +466,22 @@ export class PixiStage {
     }
 
     let hIdx = 0;
+    const g = this.terrainOverlay;
+    g.clear();
     for (const h of state.hazards) {
       if (h.x + h.width < minX || h.x > maxX) continue;
       const sp = this.getHazardSprite(hIdx++, tex.hazard_spike);
       sp.position.set(h.x, h.y);
       sp.width = h.width;
       sp.height = 20;
+      // 尖刺底部低透明度紅橙警示線，強化暗色場景辨識度
+      g.rect(h.x, h.y + 15, h.width, 5).fill({ color: 0xef4444, alpha: 0.2 });
+      g.rect(h.x, h.y + 18, h.width, 2).fill({ color: 0xf97316, alpha: 0.5 });
     }
     for (let i = hIdx; i < this.hazardPool.length; i++) {
       this.hazardPool[i].visible = false;
     }
 
-    const g = this.terrainOverlay;
-    g.clear();
     if (state.mode === 'stage' && state.goalX !== undefined) {
       const gx = state.goalX;
       // 終點朱紅鳥居光柱
@@ -478,9 +530,10 @@ export class PixiStage {
     g.clear();
 
     let sIdx = 0;
+    let hIdx = 0;
     const pulse = Math.sin(state.timeSec * 6) * 3;
 
-    // 1. 寶物貼圖（浮動 + 微幅脈動縮放）
+    // 1. 寶物貼圖（浮動 + 微幅脈動縮放 + 能力道具綠色微光暈）
     for (const t of state.treasures) {
       if (t.collected) continue;
       const key: TextureKey =
@@ -494,11 +547,32 @@ export class PixiStage {
       const sp = this.getEntitySprite(sIdx++, tex[key]);
       sp.anchor.set(0.5, 0.5);
       const bobScale = 1 + Math.sin(state.timeSec * 7 + t.x * 0.05) * 0.08;
-      sp.position.set(t.x + t.width / 2, t.y + t.height / 2 + pulse);
+      const cx = t.x + t.width / 2;
+      const cy = t.y + t.height / 2 + pulse;
+      sp.position.set(cx, cy);
       sp.width = t.width * bobScale;
       sp.height = t.height * bobScale;
       sp.rotation = Math.sin(state.timeSec * 4 + t.x) * 0.1;
       sp.alpha = 1;
+
+      if (this.haloTexture) {
+        const halo = this.getHaloSprite(hIdx++);
+        if (t.kind === 'gem') {
+          const haloSize = Math.max(t.width, t.height) * 2.4 * bobScale;
+          halo.position.set(cx, cy);
+          halo.width = haloSize;
+          halo.height = haloSize;
+          halo.tint = 0xfef08a;
+          halo.alpha = 0.25;
+        } else {
+          const haloSize = Math.max(t.width, t.height) * 2.9 * bobScale;
+          halo.position.set(cx, cy);
+          halo.width = haloSize;
+          halo.height = haloSize;
+          halo.tint = 0x22c55e;
+          halo.alpha = 0.5 + Math.sin(state.timeSec * 6 + t.x * 0.05) * 0.1;
+        }
+      }
     }
 
     // 2. 敵人貼圖 + 移動與攻擊動態動畫 + 血條
@@ -581,6 +655,18 @@ export class PixiStage {
       sp.rotation = rot;
       sp.alpha = 1;
 
+      if (this.haloTexture) {
+        const halo = this.getHaloSprite(hIdx++);
+        const isThreat =
+          (e.kind === 'charger' && e.triggered) || (e.kind === 'turret' && e.aiTimer > 1.55);
+        const haloSize = Math.max(e.width, e.height) * (isThreat ? 2.65 : 2.35);
+        halo.position.set(drawX, drawY);
+        halo.width = haloSize;
+        halo.height = haloSize;
+        halo.tint = 0xef4444;
+        halo.alpha = isThreat ? 0.55 : 0.38;
+      }
+
       if (e.hp < e.maxHp) {
         const ratio = Math.max(0, e.hp / e.maxHp);
         g.rect(e.x, e.y - 8, e.width, 4).fill({ color: 0x1e293b });
@@ -590,6 +676,9 @@ export class PixiStage {
 
     for (let i = sIdx; i < this.entitySpritePool.length; i++) {
       this.entitySpritePool[i].visible = false;
+    }
+    for (let i = hIdx; i < this.haloSpritePool.length; i++) {
+      this.haloSpritePool[i].visible = false;
     }
 
     // 3. 敵方彈幕（手里劍光彈）
@@ -688,6 +777,17 @@ export class PixiStage {
       this.playerSprite.width = (p.width + 8) * scaleX;
       this.playerSprite.height = p.height * scaleY;
       this.playerSprite.rotation = rot;
+
+      if (this.playerHaloSprite) {
+        const haloPulse = 1 + Math.sin(state.timeSec * 5) * 0.06;
+        const haloSize =
+          Math.max(p.width + 8, p.height) * (isOverdrive || isDashing ? 2.85 : 2.55) * haloPulse;
+        this.playerHaloSprite.visible = true;
+        this.playerHaloSprite.position.set(drawX, drawY);
+        this.playerHaloSprite.width = haloSize;
+        this.playerHaloSprite.height = haloSize;
+        this.playerHaloSprite.alpha = blinkHide ? 0.24 : isOverdrive || isDashing ? 0.62 : 0.44;
+      }
     }
 
     // 6. 半月斬擊（基準 1.5 倍主角高度，隨武器等級放大與拉遠）
