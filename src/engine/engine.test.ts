@@ -1,6 +1,18 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { LevelSchema, MAX_ULTIMATE_ENERGY } from '../core/index.ts';
+import {
+  BOSS_ONI_BONUS_SCORE,
+  BOSS_SHOGUN_BONUS_SCORE,
+  ENERGY_ON_BOSS_KILL,
+  FIXED_DT,
+  getVolcanoPhase,
+  HITSTOP_ULTIMATE_FRAMES,
+  LevelSchema,
+  MAX_ULTIMATE_ENERGY,
+  POISON_DAMAGE,
+  POISON_TICK_SEC,
+  VOLCANO_DAMAGE,
+} from '../core/index.ts';
 import {
   createEndlessSimulation,
   createStageSimulation,
@@ -171,5 +183,139 @@ describe('Engine Stage Clear, Hazards & Endless ChunkMixer', () => {
 
     assert.ok(sim.nextChunkX > initialNextX, 'Endless mode should append new chunks ahead');
     assert.ok(sim.distance > 500);
+  });
+
+  it('applies poison half-heart DoT, ticks after leaving pool, stops when expired, and can cause gameover', () => {
+    const level = makeBaseStage({
+      goalX: 5000,
+      hazards: [{ id: 'p1', kind: 'poison', x: 100, y: 420, width: 64 }],
+    });
+    const sim = createStageSimulation(level, { startX: 60, startY: 396 });
+
+    // 跑過毒池觸發初次中毒（扣 0.5 HP）
+    let poisonStarted = false;
+    for (let i = 0; i < 30; i++) {
+      stepSimulation(sim, IDLE_INPUT);
+      if (sim.player.poisonTimer > 0) {
+        poisonStarted = true;
+        break;
+      }
+    }
+    assert.equal(poisonStarted, true, 'Player should be poisoned after touching poison pool');
+    assert.equal(sim.player.hp, sim.player.maxHp - POISON_DAMAGE);
+
+    // 繼續推進超過一次 DoT 週期（已離開毒池），應再扣 0.5 HP
+    const hpAfterContact = sim.player.hp;
+    const ticksForOneDot = Math.ceil((POISON_TICK_SEC + 0.05) / FIXED_DT);
+    for (let i = 0; i < ticksForOneDot; i++) {
+      stepSimulation(sim, IDLE_INPUT);
+    }
+    assert.equal(sim.player.hp, Math.round((hpAfterContact - POISON_DAMAGE) * 2) / 2);
+
+    // 推進到毒狀態自然結束，之後不該再扣血
+    for (let i = 0; i < 200; i++) {
+      stepSimulation(sim, IDLE_INPUT);
+    }
+    assert.equal(sim.player.poisonTimer, 0);
+    const hpAfterExpire = sim.player.hp;
+    for (let i = 0; i < 90; i++) {
+      stepSimulation(sim, IDLE_INPUT);
+    }
+    assert.equal(sim.player.hp, hpAfterExpire);
+
+    // 測試毒死觸發 gameover
+    sim.player.hp = POISON_DAMAGE;
+    sim.player.poisonTimer = 2.0;
+    sim.player.poisonTickTimer = FIXED_DT * 0.5;
+    stepSimulation(sim, IDLE_INPUT);
+    assert.equal(sim.player.hp, 0);
+    assert.equal(sim.status, 'gameover');
+    assert.ok(sim.events.some((e) => e.type === 'game_over'));
+  });
+
+  it('deals volcano damage only during erupting phase and ignores idle/warning', () => {
+    const hazardX = 320;
+    const level = makeBaseStage({
+      goalX: 5000,
+      hazards: [{ id: 'v1', kind: 'volcano', x: hazardX, y: 420, width: 64 }],
+    });
+
+    // 找一段 idle 與 erupting 的時間偏移量
+    let idleTime = 0;
+    let eruptTime = 0;
+    for (let t = 0; t < 4; t += 0.05) {
+      const p = getVolcanoPhase(t, hazardX).phase;
+      if (p === 'idle' && idleTime === 0) idleTime = t;
+      if (p === 'erupting' && eruptTime === 0) eruptTime = t;
+    }
+
+    const simIdle = createStageSimulation(level, { startX: hazardX + 12, startY: 360 });
+    simIdle.timeSec = idleTime;
+    stepSimulation(simIdle, IDLE_INPUT);
+    assert.equal(simIdle.player.hp, simIdle.player.maxHp, 'Volcano idle should not deal damage');
+
+    const simErupt = createStageSimulation(level, { startX: hazardX + 12, startY: 360 });
+    simErupt.timeSec = eruptTime;
+    stepSimulation(simErupt, IDLE_INPUT);
+    assert.equal(
+      simErupt.player.hp,
+      simErupt.player.maxHp - VOLCANO_DAMAGE,
+      'Volcano erupting should deal 2 HP damage',
+    );
+  });
+
+  it('keeps bosses moving right facing left, fires expected projectiles, and grants bonus rewards on defeat without ending stage', () => {
+    const shogunLevel = makeBaseStage({
+      goalX: 5000,
+      enemies: [{ id: 'bs', kind: 'boss_shogun', x: 300, y: 376, hp: 10, patrolRange: 0 }],
+    });
+    const simShogun = createStageSimulation(shogunLevel, { startX: 60, startY: 396 });
+    const startBossX = simShogun.enemies[0].x;
+
+    // 推進 110 幀（約 1.83s > 1.7s 攻擊間隔）
+    for (let i = 0; i < 110; i++) {
+      stepSimulation(simShogun, IDLE_INPUT);
+    }
+    assert.ok(simShogun.enemies[0].x > startBossX + 200, 'boss_shogun should keep moving right');
+    assert.equal(simShogun.enemies[0].facing, -1);
+    assert.ok(simShogun.projectiles.length >= 1, 'boss_shogun should fire projectile');
+
+    // 驗證紅蓮妖鬼雙發扇形彈幕與擊殺獎勵
+    const oniLevel = makeBaseStage({
+      goalX: 5000,
+      enemies: [{ id: 'bo', kind: 'boss_oni', x: 260, y: 376, hp: 10, patrolRange: 0 }],
+    });
+    const simOni = createStageSimulation(oniLevel, { startX: 60, startY: 396 });
+    simOni.enemies[0].triggered = true;
+    simOni.enemies[0].aiTimer = 1.4;
+    stepSimulation(simOni, IDLE_INPUT);
+    assert.equal(simOni.enemies[0].facing, -1);
+    assert.ok(simOni.projectiles.length >= 2, 'boss_oni should fire 2-orb spread');
+
+    // 直接對齊位置以一般斬擊擊殺鬼將軍，驗證加分、能量與不結束關卡
+    simShogun.enemies[0].x = simShogun.player.x + 40;
+    simShogun.enemies[0].y = simShogun.player.y;
+    simShogun.player.energy = 0;
+    const scoreBeforeKill = simShogun.score;
+    stepSimulation(simShogun, { ...IDLE_INPUT, attackPressed: true });
+
+    assert.equal(simShogun.enemies[0].alive, false);
+    assert.equal(simShogun.status, 'playing', 'Defeating boss should continue the stage');
+    assert.equal(simShogun.player.energy, ENERGY_ON_BOSS_KILL);
+    assert.equal(simShogun.hitstopFrames, HITSTOP_ULTIMATE_FRAMES);
+    assert.ok(
+      simShogun.score >= scoreBeforeKill + BOSS_SHOGUN_BONUS_SCORE,
+      'Score should include BOSS_SHOGUN_BONUS_SCORE',
+    );
+    assert.ok(
+      simShogun.events.some(
+        (e) =>
+          e.type === 'boss_defeated' &&
+          e.kind === 'boss_shogun' &&
+          e.bonusScore === BOSS_SHOGUN_BONUS_SCORE,
+      ),
+    );
+    // 確認 BOSS_ONI_BONUS_SCORE 常數高於鬼將軍
+    assert.ok(BOSS_ONI_BONUS_SCORE > BOSS_SHOGUN_BONUS_SCORE);
   });
 });

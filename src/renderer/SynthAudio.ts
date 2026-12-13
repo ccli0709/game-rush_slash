@@ -38,6 +38,9 @@ export class SynthAudio {
         case 'hit_enemy':
           this.playHit(ev.killed);
           break;
+        case 'boss_defeated':
+          this.playBossDefeated();
+          break;
         case 'collect_treasure':
           this.playCollect(ev.kind === 'weapon_core' || ev.kind === 'ultimate_core');
           break;
@@ -125,6 +128,14 @@ export class SynthAudio {
 
   private playHurt(): void {
     this.playTone(260, 70, 0.22, 'sawtooth', 0.2);
+  }
+
+  private playBossDefeated(): void {
+    // 低頻震撼轟鳴 + 上行三連音凱旋和弦
+    this.playTone(110, 38, 0.45, 'sawtooth', 0.24, 0);
+    this.playTone(523.25, 587.33, 0.14, 'triangle', 0.18, 0.08);
+    this.playTone(659.25, 783.99, 0.16, 'triangle', 0.18, 0.18);
+    this.playTone(783.99, 1046.5, 0.34, 'triangle', 0.22, 0.28);
   }
 
   private playClear(): void {

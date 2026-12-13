@@ -1,7 +1,10 @@
 import {
   BASE_RUN_SPEED,
+  BOSS_ONI_BONUS_SCORE,
+  BOSS_SHOGUN_BONUS_SCORE,
   calcEnergyGain,
   COMBO_TIMEOUT_SEC,
+  ENERGY_ON_BOSS_KILL,
   ENERGY_ON_GEM,
   ENERGY_ON_HIT,
   ENERGY_ON_KILL,
@@ -43,11 +46,31 @@ function applyDamageToEnemy(
     }
     state.comboTimer = COMBO_TIMEOUT_SEC;
     state.score += 100 * Math.min(5, Math.max(1, state.combo));
-    if (!fromUltimate) {
-      const gain = calcEnergyGain(ENERGY_ON_KILL, state.combo, state.player.overdriveTimer > 0);
-      state.player.energy = Math.min(MAX_ULTIMATE_ENERGY, state.player.energy + gain);
+    const isBoss = enemy.kind === 'boss_shogun' || enemy.kind === 'boss_oni';
+    if (isBoss) {
+      const bossKind = enemy.kind as 'boss_shogun' | 'boss_oni';
+      const bonusScore =
+        bossKind === 'boss_oni' ? BOSS_ONI_BONUS_SCORE : BOSS_SHOGUN_BONUS_SCORE;
+      state.score += bonusScore;
+      state.player.energy = Math.min(
+        MAX_ULTIMATE_ENERGY,
+        state.player.energy + ENERGY_ON_BOSS_KILL,
+      );
+      state.hitstopFrames = Math.max(state.hitstopFrames, HITSTOP_ULTIMATE_FRAMES);
+      state.events.push({
+        type: 'boss_defeated',
+        kind: bossKind,
+        bonusScore,
+        x: enemy.x + enemy.width / 2,
+        y: enemy.y + enemy.height / 2,
+      });
+    } else {
+      if (!fromUltimate) {
+        const gain = calcEnergyGain(ENERGY_ON_KILL, state.combo, state.player.overdriveTimer > 0);
+        state.player.energy = Math.min(MAX_ULTIMATE_ENERGY, state.player.energy + gain);
+      }
+      state.hitstopFrames = Math.max(state.hitstopFrames, HITSTOP_KILL_FRAMES);
     }
-    state.hitstopFrames = Math.max(state.hitstopFrames, HITSTOP_KILL_FRAMES);
   } else {
     state.comboTimer = COMBO_TIMEOUT_SEC;
     state.score += 20;

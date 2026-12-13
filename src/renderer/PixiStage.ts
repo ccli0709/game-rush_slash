@@ -299,6 +299,13 @@ export class PixiStage {
             this.triggerShake(0.1, 4);
           }
           break;
+        case 'boss_defeated':
+          this.triggerShake(0.35, 12);
+          this.flashColor = 0xfacc15;
+          this.flashAlpha = 0.45;
+          this.particles.spawnBurst(ev.x, ev.y, 0xc084fc, 32, 420);
+          this.particles.spawnBurst(ev.x, ev.y, 0xfacc15, 24, 340);
+          break;
         case 'collect_treasure':
           this.particles.spawnBurst(
             ev.x,

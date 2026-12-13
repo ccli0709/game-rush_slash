@@ -77,3 +77,24 @@ https://<你的專案-ref>.supabase.co/auth/v1/callback
   > - （補充：`VITE_SUPABASE_URL` 與 `VITE_SUPABASE_ANON_KEY` 都會被打包進前端 JS，屬於公開設定；真正保護資料安全的是 Supabase 的 RLS 與 RPC。放 Repository secrets 只是方便管理與避免寫死在程式碼。）
 
 > 未設定上述變數時，前端會自動優雅降級為純本地 `idb-keyval` 模式，不會報錯或白畫面。
+
+## 4. 關卡機制與分數備忘（BOSS / 障礙物 / 測試）
+
+### 4.1 擊殺 BOSS 結算規則
+- 擊敗 `boss_shogun`（鬼將軍）或 `boss_oni`（紅蓮妖鬼）後**不會直接結束關卡**，改為發送 `boss_defeated` 專屬事件，給與大額加分與大招能量後繼續推進至終點：
+  - `boss_shogun`：額外加分 **`+1000`**
+  - `boss_oni`：額外加分 **`+1500`**
+  - 大招能量：補 **`+50`**（上限 `MAX_ULTIMATE_ENERGY = 100`）
+  - 頓幀：`HITSTOP_ULTIMATE_FRAMES`（5 幀），並觸發專屬震動、閃光、粒子爆發與合成音效（`SynthAudio.playBossDefeated()`）。
+- 備註：若後端排行榜啟用分數上限校驗（anti-cheat），計算合理最高分時需將關卡內 BOSS 額外加分納入考量。
+
+### 4.2 障礙物傷害規則
+- **尖刺 (`spike`)**：`1` HP
+- **毒池 (`poison`)**：初次接觸扣 `0.5` HP，並附加 `3.0s` 中毒 DoT（每 `0.9s` 扣 `0.5` HP，重複接觸刷新時間）
+- **火山 (`volcano`)**：週期 `3.2s`（`0~1.5s` 休眠、`1.5~2.2s` 蓄力、`2.2~3.2s` 向上噴發 `160px` 岩漿柱），噴發期間觸碰扣 `2` HP
+
+### 4.3 單元測試覆蓋（`src/engine/engine.test.ts`）
+- `poison` 半血 DoT：驗證初次扣血 `0.5`、離開後定時扣血、逾期停止、浮點精度與毒死 `gameover`。
+- `volcano` 相位傷害：驗證 `idle` / `warning` 不扣血、`erupting` 岩漿柱扣 `2` HP。
+- `boss_shogun` / `boss_oni` 行為：驗證持續向右追擊、始終面向左（`facing === -1`）、週期性發射 1 顆 / 2 顆扇形彈幕。
+- `boss_defeated` 結算：驗證額外加分、大招能量增加、拋出 `boss_defeated` 事件且關卡保持 `playing`。

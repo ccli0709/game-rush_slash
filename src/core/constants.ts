@@ -42,6 +42,11 @@ export const VOLCANO_WARN_START_SEC = 1.5;
 export const VOLCANO_ERUPT_START_SEC = 2.2;
 export const VOLCANO_ERUPT_HEIGHT = 160;
 
+/** BOSS 擊殺獎勵常數 */
+export const BOSS_SHOGUN_BONUS_SCORE = 1000;
+export const BOSS_ONI_BONUS_SCORE = 1500;
+export const ENERGY_ON_BOSS_KILL = 50;
+
 /** 集氣基礎值 */
 export const ENERGY_ON_HIT = 8;
 export const ENERGY_ON_KILL = 15;

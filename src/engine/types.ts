@@ -102,6 +102,13 @@ export type GameEvent =
   | { type: 'jump'; isDouble: boolean; x: number; y: number }
   | { type: 'attack'; level: number; x: number; y: number; width: number; height: number }
   | { type: 'hit_enemy'; enemyId: string; damage: number; killed: boolean; x: number; y: number }
+  | {
+      type: 'boss_defeated';
+      kind: 'boss_shogun' | 'boss_oni';
+      bonusScore: number;
+      x: number;
+      y: number;
+    }
   | { type: 'ultimate'; kind: 'dash_slash' | 'shockwave_nova' | 'overdrive'; x: number; y: number }
   | { type: 'collect_treasure'; kind: TreasureKind; x: number; y: number }
   | { type: 'player_hurt'; hp: number; x: number; y: number }
