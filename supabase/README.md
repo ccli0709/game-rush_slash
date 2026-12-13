@@ -67,8 +67,13 @@ https://<你的專案-ref>.supabase.co/auth/v1/callback
   VITE_SUPABASE_URL=https://你的專案.supabase.co
   VITE_SUPABASE_ANON_KEY=你的-anon-key
   ```
-- GitHub Pages 部署：至 repo 的 **Settings → Secrets and variables → Actions** 新增：
+- GitHub Pages 部署：至 repo 的 **Settings → Secrets and variables → Actions**，切到 **Secrets** 分頁，在 **Repository secrets** 區塊點 **New repository secret** 新增以下兩筆：
   - `VITE_SUPABASE_URL`
   - `VITE_SUPABASE_ANON_KEY`
+
+  > 為什麼選 **Repository secrets** 而不是其他的？
+  > - **Secrets vs Variables**：我們的工作流（[deploy.yml](../.github/workflows/deploy.yml) 與 [supabase-keepalive.yml](../.github/workflows/supabase-keepalive.yml)）使用的是 `${{ secrets.* }}`，不是 `${{ vars.* }}`，所以要放 **Secrets** 分頁。
+  > - **Repository vs Environment**：`build` 與 `ping` job 沒有設定 `environment:`（只有 `deploy` job 有 `github-pages` environment），放在 **Environment secrets** 會讀不到。
+  > - （補充：`VITE_SUPABASE_URL` 與 `VITE_SUPABASE_ANON_KEY` 都會被打包進前端 JS，屬於公開設定；真正保護資料安全的是 Supabase 的 RLS 與 RPC。放 Repository secrets 只是方便管理與避免寫死在程式碼。）
 
 > 未設定上述變數時，前端會自動優雅降級為純本地 `idb-keyval` 模式，不會報錯或白畫面。
