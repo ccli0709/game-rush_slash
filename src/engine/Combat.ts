@@ -22,6 +22,8 @@ import {
   POISON_DURATION_SEC,
   POISON_TICK_SEC,
   SPIKE_DAMAGE,
+  ULTIMATE_BOUNCE_SPEED,
+  ULTIMATE_DURATION_SEC,
   VOLCANO_DAMAGE,
   VOLCANO_ERUPT_HEIGHT,
 } from '../core/index.ts';
@@ -121,11 +123,27 @@ export function stepCombat(state: SimulationState, input: PlayerInput): void {
   const { player } = state;
 
   // 1. 計時器遞減
+  const wasDashing = player.dashTimer > 0;
   player.attackCooldown = Math.max(0, player.attackCooldown - dt);
   player.attackAnimTimer = Math.max(0, player.attackAnimTimer - dt);
   player.invincibleTimer = Math.max(0, player.invincibleTimer - dt);
   player.dashTimer = Math.max(0, player.dashTimer - dt);
   player.overdriveTimer = Math.max(0, player.overdriveTimer - dt);
+
+  // 大招結束瞬間移至畫面最上方落下並補回二段跳，避免停在平台下方墜落死亡
+  if (wasDashing && player.dashTimer === 0) {
+    const safeMinX = state.cameraX + 48;
+    const safeMaxX = Math.max(
+      safeMinX,
+      state.cameraX + state.viewportWidth - player.width - 48,
+    );
+    player.x = Math.min(safeMaxX, Math.max(safeMinX, player.x));
+    player.y = 24;
+    player.vy = 0;
+    player.grounded = false;
+    player.doubleJumpAvailable = true;
+    player.dashHitIds = [];
+  }
 
   if (state.comboTimer > 0) {
     state.comboTimer = Math.max(0, state.comboTimer - dt);
@@ -137,9 +155,17 @@ export function stepCombat(state: SimulationState, input: PlayerInput): void {
   // 2. 大招觸發
   if (input.ultimatePressed && player.energy >= MAX_ULTIMATE_ENERGY) {
     const ult = getUltimateStats(player.ultimateLevel);
+    const dirX = Math.random() < 0.5 ? 1 : -1;
+    const pitch = (0.18 + Math.random() * 0.34) * (Math.PI / 2) * (Math.random() < 0.5 ? 1 : -1);
     player.energy = 0;
-    player.dashTimer = 0.24;
-    player.invincibleTimer = Math.max(player.invincibleTimer, ult.invincibleSec);
+    player.dashTimer = ULTIMATE_DURATION_SEC;
+    player.dashHitIds = [];
+    player.vx = dirX * Math.cos(pitch) * ULTIMATE_BOUNCE_SPEED;
+    player.vy = Math.sin(pitch) * ULTIMATE_BOUNCE_SPEED;
+    player.invincibleTimer = Math.max(
+      player.invincibleTimer,
+      Math.max(ult.invincibleSec, ULTIMATE_DURATION_SEC + 0.35),
+    );
     state.hitstopFrames = Math.max(state.hitstopFrames, HITSTOP_ULTIMATE_FRAMES);
 
     if (ult.clearsProjectiles) {
@@ -169,17 +195,18 @@ export function stepCombat(state: SimulationState, input: PlayerInput): void {
     });
   }
 
-  // 3. 大招衝刺路徑斬殺（適用於 Lv.1 瞬閃居合及所有等級的衝刺本體）
+  // 3. 大招旋轉隨機衝撞路徑斬殺
   if (player.dashTimer > 0) {
     const ult = getUltimateStats(player.ultimateLevel);
     const dashHitbox: Rect = {
-      x: player.x - 10,
-      y: player.y - 12,
-      width: player.width + 64,
-      height: player.height + 24,
+      x: player.x - 16,
+      y: player.y - 16,
+      width: player.width + 32,
+      height: player.height + 32,
     };
     for (const enemy of state.enemies) {
-      if (enemy.alive && rectsOverlap(dashHitbox, enemy)) {
+      if (enemy.alive && !player.dashHitIds.includes(enemy.id) && rectsOverlap(dashHitbox, enemy)) {
+        player.dashHitIds.push(enemy.id);
         applyDamageToEnemy(state, enemy, ult.dashDamage, true);
       }
     }

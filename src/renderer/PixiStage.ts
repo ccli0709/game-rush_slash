@@ -166,6 +166,7 @@ export class PixiStage {
   private shakeIntensity = 0;
   private flashAlpha = 0;
   private flashColor = 0xffffff;
+  private dashSliceTimer = 0;
   private bgColor = 0x090817;
   private trailPoints: Array<{ x: number; y: number }> = [];
 
@@ -355,7 +356,16 @@ export class PixiStage {
     // 5. 繪製實體貼圖（寶物、怪物、主角）與光效
     this.drawEntities(state);
 
-    // 6. 更新粒子
+    // 6. 更新粒子（大招期間持續播放背景全畫面斬擊線特效）
+    if (state.player.dashTimer > 0) {
+      this.dashSliceTimer -= dt;
+      if (this.dashSliceTimer <= 0) {
+        this.dashSliceTimer = 0.18;
+        this.particles.spawnScreenSlices(state.cameraX, viewW, viewH);
+      }
+    } else {
+      this.dashSliceTimer = 0;
+    }
     this.particles.updateAndDraw(this.fxGraphics, dt);
 
     // 7. 全螢幕閃白衰減
@@ -881,9 +891,10 @@ export class PixiStage {
       let rot = 0.08;
 
       if (isDashing) {
-        scaleX = 1.32;
-        scaleY = 0.78;
-        rot = 0.22;
+        // 大招旋轉隨機衝撞：高速自轉 + 微放大衝擊感
+        scaleX = 1.18;
+        scaleY = 1.05;
+        rot = state.timeSec * 28;
       } else if (p.attackAnimTimer > 0) {
         const swingRatio = 1 - p.attackAnimTimer / 0.16;
         drawX += Math.sin(swingRatio * Math.PI) * 6;

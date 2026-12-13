@@ -3,7 +3,7 @@
     "id": "stage-1",
     "name": "01 / 霓虹初陣",
     "mode": "stage",
-    "goalX": 3400,
+    "goalX": 5024,
     "spawnY": 380,
     "theme": {
       "bgColor": "#090d16",
@@ -58,6 +58,14 @@
         "width": 1050,
         "height": 48,
         "type": "solid"
+      },
+      {
+        "id": "p-1797165886570-792",
+        "x": 3776,
+        "y": 608,
+        "width": 1344,
+        "height": 64,
+        "type": "solid"
       }
     ],
     "enemies": [
@@ -99,6 +107,14 @@
         "x": 1472,
         "y": -416,
         "hp": 14,
+        "patrolRange": 0
+      },
+      {
+        "id": "e-1797165727268-704",
+        "kind": "boss_shogun",
+        "x": 960,
+        "y": 32,
+        "hp": 120,
         "patrolRange": 0
       }
     ],
@@ -153,6 +169,27 @@
         "kind": "spike",
         "x": 2620,
         "y": 390,
+        "width": 48
+      },
+      {
+        "id": "h-1797165681538-945",
+        "kind": "poison",
+        "x": 512,
+        "y": 448,
+        "width": 160
+      },
+      {
+        "id": "h-1797165712458-737",
+        "kind": "volcano",
+        "x": 1088,
+        "y": 416,
+        "width": 48
+      },
+      {
+        "id": "h-1797165718418-974",
+        "kind": "volcano",
+        "x": 2304,
+        "y": 448,
         "width": 48
       }
     ]

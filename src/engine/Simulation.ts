@@ -42,6 +42,7 @@ function createInitialPlayer(startX: number, startY: number): PlayerState {
     energy: 0,
     invincibleTimer: 0,
     dashTimer: 0,
+    dashHitIds: [],
     overdriveTimer: 0,
     poisonTimer: 0,
     poisonTickTimer: 0,
@@ -179,7 +180,12 @@ export function stepSimulation(
   state.timeSec += FIXED_DT;
 
   // 1. 物理與移動
-  stepPlayerPhysics(state.player, state.platforms, input, state.events);
+  stepPlayerPhysics(state.player, state.platforms, input, state.events, {
+    cameraX: state.cameraX,
+    viewportWidth: state.viewportWidth,
+    viewportHeight: state.viewportHeight,
+    rng,
+  });
 
   // 2. 敵人 AI 與彈幕
   stepEnemies(state);

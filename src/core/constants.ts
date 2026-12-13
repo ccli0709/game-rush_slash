@@ -26,6 +26,10 @@ export const MAX_ULTIMATE_ENERGY = 100;
 export const HURT_INVINCIBLE_SEC = 0.9;
 export const COMBO_TIMEOUT_SEC = 3.0;
 
+/** 大招旋轉隨機衝撞常數 */
+export const ULTIMATE_DURATION_SEC = 3;
+export const ULTIMATE_BOUNCE_SPEED = 2300;
+
 /** 頓幀（Hitstop）幀數（以 60Hz 計） */
 export const HITSTOP_LIGHT_FRAMES = 2;
 export const HITSTOP_KILL_FRAMES = 3;

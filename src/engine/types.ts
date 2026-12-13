@@ -36,6 +36,8 @@ export interface PlayerState {
   invincibleTimer: number;
   /** 大招衝刺剩餘時間 */
   dashTimer: number;
+  /** 本次大招彈射路徑已命中的敵人 ID（每次反彈清空，避免 BOSS 每幀無限吃傷） */
+  dashHitIds: string[];
   /** Lv.3+ 極限超載剩餘時間 */
   overdriveTimer: number;
   /** 毒池持續中毒剩餘時間 */

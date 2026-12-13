@@ -618,6 +618,14 @@
         "y": 240,
         "hp": 24,
         "patrolRange": 0
+      },
+      {
+        "id": "e-1797166421243-416",
+        "kind": "boss_oni",
+        "x": 672,
+        "y": 96,
+        "hp": 160,
+        "patrolRange": 0
       }
     ],
     "treasures": [
