@@ -8,12 +8,19 @@ import {
   ENERGY_ON_ULTIMATE_CORE,
   FIXED_DT,
   getUltimateStats,
+  getVolcanoPhase,
   getWeaponStats,
   HITSTOP_KILL_FRAMES,
   HITSTOP_LIGHT_FRAMES,
   HITSTOP_ULTIMATE_FRAMES,
   HURT_INVINCIBLE_SEC,
   MAX_ULTIMATE_ENERGY,
+  POISON_DAMAGE,
+  POISON_DURATION_SEC,
+  POISON_TICK_SEC,
+  SPIKE_DAMAGE,
+  VOLCANO_DAMAGE,
+  VOLCANO_ERUPT_HEIGHT,
 } from '../core/index.ts';
 import { rectsOverlap, type Rect } from './Physics.ts';
 import type { ActiveEnemy, PlayerInput, SimulationState, SlashWave } from './types.ts';
@@ -275,19 +282,80 @@ export function stepCombat(state: SimulationState, input: PlayerInput): void {
     }
   }
 
-  // 7. 玩家受傷判定
-  if (player.invincibleTimer <= 0 && player.dashTimer <= 0) {
-    let hit = false;
+  // 7. 毒池持續傷害（DoT）
+  if (player.poisonTimer > 0) {
+    player.poisonTimer = Math.max(0, player.poisonTimer - dt);
+    player.poisonTickTimer -= dt;
+    if (player.poisonTickTimer <= 0 && player.dashTimer <= 0) {
+      player.poisonTickTimer = POISON_TICK_SEC;
+      player.hp = Math.max(0, Math.round((player.hp - POISON_DAMAGE) * 2) / 2);
+      state.events.push({
+        type: 'player_hurt',
+        hp: player.hp,
+        x: player.x + player.width / 2,
+        y: player.y + player.height / 2,
+      });
+      if (player.hp <= 0) {
+        state.status = 'gameover';
+        state.events.push({
+          type: 'game_over',
+          score: state.score,
+          distance: Math.floor(state.distance),
+        });
+      }
+    }
+  }
+
+  // 8. 玩家受傷判定
+  if (state.status === 'playing' && player.invincibleTimer <= 0 && player.dashTimer <= 0) {
+    let hitDamage = 0;
 
     for (const enemy of state.enemies) {
       if (enemy.alive && rectsOverlap(player, enemy)) {
-        hit = true;
+        hitDamage = SPIKE_DAMAGE;
         break;
       }
     }
 
-    if (!hit) {
+    if (hitDamage === 0) {
       for (const hazard of state.hazards) {
+        if (hazard.kind === 'poison') {
+          const poolRect: Rect = {
+            x: hazard.x + 2,
+            y: hazard.y + 4,
+            width: Math.max(8, hazard.width - 4),
+            height: 20,
+          };
+          if (rectsOverlap(player, poolRect)) {
+            if (player.poisonTimer <= 0) {
+              // 剛踩進毒池立刻造成一次小額傷害並開始持續計時
+              hitDamage = POISON_DAMAGE;
+              player.poisonTickTimer = POISON_TICK_SEC;
+            }
+            player.poisonTimer = POISON_DURATION_SEC;
+            break;
+          }
+          continue;
+        }
+
+        if (hazard.kind === 'volcano') {
+          const { phase } = getVolcanoPhase(state.timeSec, hazard.x);
+          if (phase === 'erupting') {
+            const lavaRect: Rect = {
+              x: hazard.x + 4,
+              y: hazard.y - VOLCANO_ERUPT_HEIGHT,
+              width: Math.max(12, hazard.width - 8),
+              height: VOLCANO_ERUPT_HEIGHT + 24,
+            };
+            if (rectsOverlap(player, lavaRect)) {
+              hitDamage = VOLCANO_DAMAGE;
+              break;
+            }
+          }
+          continue;
+        }
+
+        // spike
         const hazardRect: Rect = {
           x: hazard.x + 4,
           y: hazard.y + 4,
@@ -295,13 +363,13 @@ export function stepCombat(state: SimulationState, input: PlayerInput): void {
           height: 20,
         };
         if (rectsOverlap(player, hazardRect)) {
-          hit = true;
+          hitDamage = SPIKE_DAMAGE;
           break;
         }
       }
     }
 
-    if (!hit) {
+    if (hitDamage === 0) {
       for (let i = 0; i < state.projectiles.length; i++) {
         const proj = state.projectiles[i];
         const projRect: Rect = {
@@ -311,15 +379,15 @@ export function stepCombat(state: SimulationState, input: PlayerInput): void {
           height: proj.radius * 2,
         };
         if (rectsOverlap(player, projRect)) {
-          hit = true;
+          hitDamage = SPIKE_DAMAGE;
           state.projectiles.splice(i, 1);
           break;
         }
       }
     }
 
-    if (hit) {
-      player.hp = Math.max(0, player.hp - 1);
+    if (hitDamage > 0) {
+      player.hp = Math.max(0, Math.round((player.hp - hitDamage) * 2) / 2);
       player.invincibleTimer = HURT_INVINCIBLE_SEC;
       state.combo = 0;
       state.comboTimer = 0;

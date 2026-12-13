@@ -25,21 +25,65 @@ import { EditorCanvas } from './EditorCanvas.tsx';
 import { devSaveData, downloadJson, parseImportedJsonFile } from './io.ts';
 import { TextureManagerModal } from './TextureManagerModal.tsx';
 
-const TOOL_ITEMS: Array<{ id: EditorTool; label: string; group: string }> = [
-  { id: 'select', label: '選取 / 移動', group: '基礎' },
-  { id: 'erase', label: '橡皮擦', group: '基礎' },
-  { id: 'set_goal', label: '設定終點 / 寬度', group: '基礎' },
-  { id: 'platform_solid', label: '實心平台 (拖曳)', group: '地形' },
-  { id: 'platform_oneway', label: '單向平台 (拖曳)', group: '地形' },
-  { id: 'spike', label: '尖刺 (拖曳)', group: '地形' },
-  { id: 'enemy_walker', label: '巡邏兵 Walker', group: '怪物' },
-  { id: 'enemy_flyer', label: '浮空機 Flyer', group: '怪物' },
-  { id: 'enemy_charger', label: '衝鋒體 Charger', group: '怪物' },
-  { id: 'enemy_turret', label: '砲台 Turret', group: '怪物' },
-  { id: 'treasure_weapon_core', label: '武器核心', group: '寶物' },
-  { id: 'treasure_ultimate_core', label: '奧義核心', group: '寶物' },
-  { id: 'treasure_heal', label: '補血核心', group: '寶物' },
-  { id: 'treasure_gem', label: '分數寶石', group: '寶物' },
+const TOOL_GROUPS: Array<{
+  title: string;
+  accent?: string;
+  items: Array<{ id: EditorTool; label: string }>;
+  emptyText?: string;
+}> = [
+  {
+    title: '基礎',
+    items: [
+      { id: 'select', label: '選取 / 移動' },
+      { id: 'erase', label: '橡皮擦' },
+      { id: 'set_goal', label: '設定終點 / 寬度' },
+    ],
+  },
+  {
+    title: '平台',
+    accent: '#94a3b8',
+    items: [
+      { id: 'platform_solid', label: '實心平台 (拖曳)' },
+      { id: 'platform_oneway', label: '單向平台 (拖曳)' },
+    ],
+  },
+  {
+    title: '障礙物',
+    accent: '#f97316',
+    items: [
+      { id: 'spike', label: '尖刺 (拖曳)' },
+      { id: 'poison', label: '毒池 (拖曳)' },
+      { id: 'volcano', label: '火山 (拖曳)' },
+    ],
+  },
+  {
+    title: '敵人',
+    accent: '#f87171',
+    items: [
+      { id: 'enemy_walker', label: '巡邏兵 Walker' },
+      { id: 'enemy_flyer', label: '浮空機 Flyer' },
+      { id: 'enemy_charger', label: '衝鋒體 Charger' },
+      { id: 'enemy_turret', label: '砲台 Turret' },
+    ],
+  },
+  {
+    title: 'BOSS',
+    accent: '#c084fc',
+    items: [
+      { id: 'enemy_boss_shogun', label: '鬼將軍 Shogun' },
+      { id: 'enemy_boss_oni', label: '紅蓮妖鬼 Oni' },
+    ],
+  },
+  {
+    title: '道具',
+    accent: '#4ade80',
+    items: [
+      { id: 'treasure_weapon_core', label: '武器核心' },
+      { id: 'treasure_ultimate_core', label: '奧義核心' },
+      { id: 'treasure_heal', label: '補血核心' },
+      { id: 'treasure_gem', label: '分數寶石' },
+    ],
+  },
 ];
 
 export default function EditorView() {
@@ -379,35 +423,73 @@ export default function EditorView() {
             pointerEvents: canEdit ? 'auto' : 'none',
           }}
         >
-          {TOOL_ITEMS.map((item) => {
-            const active = tool === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setTool(item.id)}
+          {TOOL_GROUPS.map((group, idx) => (
+            <div
+              key={group.title}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 5,
+                marginTop: idx === 0 ? 0 : 8,
+              }}
+            >
+              <div
                 style={{
-                  textAlign: 'left',
-                  padding: '7px 10px',
-                  borderRadius: 7,
-                  border: active ? '1px solid #00f0ff' : '1px solid #1e293b',
-                  background: active ? 'rgba(0, 240, 255, 0.14)' : '#111827',
-                  color: active ? '#00f0ff' : '#cbd5e1',
-                  fontSize: 12,
-                  fontWeight: active ? 700 : 500,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6,
+                  fontSize: 11,
+                  fontWeight: 700,
+                  letterSpacing: 0.6,
+                  color: group.accent ?? '#94a3b8',
+                  padding: '2px 4px',
+                  borderBottom: '1px solid #1e293b',
                 }}
               >
-                {item.id === 'select' && <MousePointer size={13} />}
-                {item.id === 'erase' && <Eraser size={13} />}
-                {item.id === 'set_goal' && <Flag size={13} />}
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
+                {group.title}
+              </div>
+              {group.items.length > 0 ? (
+                group.items.map((item) => {
+                  const active = tool === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setTool(item.id)}
+                      style={{
+                        textAlign: 'left',
+                        padding: '7px 10px',
+                        borderRadius: 7,
+                        border: active ? '1px solid #00f0ff' : '1px solid #1e293b',
+                        background: active ? 'rgba(0, 240, 255, 0.14)' : '#111827',
+                        color: active ? '#00f0ff' : '#cbd5e1',
+                        fontSize: 12,
+                        fontWeight: active ? 700 : 500,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 6,
+                      }}
+                    >
+                      {item.id === 'select' && <MousePointer size={13} />}
+                      {item.id === 'erase' && <Eraser size={13} />}
+                      {item.id === 'set_goal' && <Flag size={13} />}
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })
+              ) : (
+                <div
+                  style={{
+                    fontSize: 11,
+                    color: '#475569',
+                    padding: '6px 10px',
+                    borderRadius: 7,
+                    border: '1px dashed #1e293b',
+                  }}
+                >
+                  {group.emptyText ?? '尚無項目'}
+                </div>
+              )}
+            </div>
+          ))}
           <div style={{ marginTop: 'auto', paddingTop: 10, fontSize: 11, color: '#64748b', lineHeight: 1.5 }}>
             <div>WASD：平移地圖</div>
             <div>中鍵 / Space+左鍵：平移</div>

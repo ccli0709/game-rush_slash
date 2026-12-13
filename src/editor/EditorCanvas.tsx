@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { computeJumpArcPoints, GRID_SIZE, PLAYER_HEIGHT, PLAYER_WIDTH } from '../core/index.ts';
+import { computeJumpArcPoints, GRID_SIZE, PLAYER_HEIGHT, PLAYER_WIDTH, type EnemyKind } from '../core/index.ts';
 import { snapValue, useEditorStore, type SelectedEntityRef } from '../store/editorStore.ts';
 
 interface EditorCanvasProps {
@@ -159,7 +159,10 @@ export function EditorCanvas({ onCursorWorldChange, disableKeyboardPan = false, 
     }
     for (let i = draft.enemies.length - 1; i >= 0; i--) {
       const e = draft.enemies[i];
-      if (wx >= e.x - 4 && wx <= e.x + 40 && wy >= e.y - 4 && wy <= e.y + 42) {
+      const isBoss = e.kind === 'boss_shogun' || e.kind === 'boss_oni';
+      const hitW = isBoss ? 68 : 40;
+      const hitH = isBoss ? 68 : 42;
+      if (wx >= e.x - 4 && wx <= e.x + hitW && wy >= e.y - 4 && wy <= e.y + hitH) {
         return { category: 'enemy', id: e.id };
       }
     }
@@ -252,7 +255,13 @@ export function EditorCanvas({ onCursorWorldChange, disableKeyboardPan = false, 
       return;
     }
 
-    if (tool === 'platform_solid' || tool === 'platform_oneway' || tool === 'spike') {
+    if (
+      tool === 'platform_solid' ||
+      tool === 'platform_oneway' ||
+      tool === 'spike' ||
+      tool === 'poison' ||
+      tool === 'volcano'
+    ) {
       dragRef.current = {
         kind: 'draw',
         startWorldX: sx,
@@ -260,12 +269,13 @@ export function EditorCanvas({ onCursorWorldChange, disableKeyboardPan = false, 
         curWorldX: sx,
         curWorldY: sy,
       };
-      setDrawPreview({ x: sx, y: sy, width: GRID_SIZE, height: GRID_SIZE });
+      const isHazard = tool === 'spike' || tool === 'poison' || tool === 'volcano';
+      setDrawPreview({ x: sx, y: sy, width: GRID_SIZE, height: isHazard ? 24 : GRID_SIZE });
       return;
     }
 
     if (tool.startsWith('enemy_')) {
-      const kind = tool.replace('enemy_', '') as 'walker' | 'flyer' | 'charger' | 'turret';
+      const kind = tool.replace('enemy_', '') as EnemyKind;
       addEnemy(kind, sx, sy);
       return;
     }
@@ -320,7 +330,9 @@ export function EditorCanvas({ onCursorWorldChange, disableKeyboardPan = false, 
       const y = Math.min(drag.startWorldY, cy);
       const width = Math.max(GRID_SIZE, Math.abs(cx - drag.startWorldX));
       const height =
-        tool === 'spike' ? 20 : Math.max(GRID_SIZE / 2, Math.abs(cy - drag.startWorldY));
+        tool === 'spike' || tool === 'poison' || tool === 'volcano'
+          ? 24
+          : Math.max(GRID_SIZE / 2, Math.abs(cy - drag.startWorldY));
       setDrawPreview({ x, y, width, height });
     }
   };
@@ -333,8 +345,8 @@ export function EditorCanvas({ onCursorWorldChange, disableKeyboardPan = false, 
       const rawW = Math.abs(drag.curWorldX - drag.startWorldX);
       const rawH = Math.abs(drag.curWorldY - drag.startWorldY);
 
-      if (tool === 'spike') {
-        addHazard(x, y, rawW < 16 ? 64 : rawW);
+      if (tool === 'spike' || tool === 'poison' || tool === 'volcano') {
+        addHazard(x, y, rawW < 16 ? (tool === 'volcano' ? 48 : 64) : rawW, tool);
       } else {
         const w = rawW < 16 ? 160 : rawW;
         const h = rawH < 16 ? (tool === 'platform_oneway' ? 20 : 32) : rawH;
@@ -445,30 +457,61 @@ export function EditorCanvas({ onCursorWorldChange, disableKeyboardPan = false, 
         ctx.strokeRect(p.x, p.y, p.width, p.height);
       }
 
-      // 5. 尖刺
+      // 5. 障礙物（尖刺 / 毒池 / 火山）
       for (const hz of draft.hazards) {
         const isSel = selected?.category === 'hazard' && selected.id === hz.id;
-        ctx.fillStyle = '#f43f5e';
-        const cnt = Math.max(1, Math.floor(hz.width / 16));
-        for (let i = 0; i < cnt; i++) {
-          const sx = hz.x + i * 16;
+        if (hz.kind === 'poison') {
+          ctx.fillStyle = 'rgba(34, 197, 94, 0.55)';
+          ctx.fillRect(hz.x, hz.y + 4, hz.width, 20);
+          ctx.fillStyle = '#4ade80';
+          ctx.fillRect(hz.x, hz.y + 4, hz.width, 5);
+          ctx.font = '10px system-ui';
+          ctx.fillText('POISON', hz.x + 2, hz.y - 2);
+        } else if (hz.kind === 'volcano') {
+          ctx.fillStyle = '#44403c';
           ctx.beginPath();
-          ctx.moveTo(sx, hz.y + 20);
-          ctx.lineTo(sx + 8, hz.y);
-          ctx.lineTo(sx + 16, hz.y + 20);
+          ctx.moveTo(hz.x, hz.y + 24);
+          ctx.lineTo(hz.x + hz.width * 0.22, hz.y);
+          ctx.lineTo(hz.x + hz.width * 0.78, hz.y);
+          ctx.lineTo(hz.x + hz.width, hz.y + 24);
           ctx.closePath();
           ctx.fill();
+          ctx.fillStyle = '#ef4444';
+          ctx.fillRect(hz.x + hz.width * 0.22, hz.y - 2, hz.width * 0.56, 6);
+          // 噴發高度參考虛線框
+          ctx.strokeStyle = 'rgba(239, 68, 68, 0.4)';
+          ctx.setLineDash([4, 4]);
+          ctx.strokeRect(hz.x + 4, hz.y - 160, Math.max(12, hz.width - 8), 160);
+          ctx.setLineDash([]);
+          ctx.fillStyle = '#fca5a5';
+          ctx.font = '10px system-ui';
+          ctx.fillText('VOLCANO', hz.x, hz.y - 6);
+        } else {
+          ctx.fillStyle = '#f43f5e';
+          const cnt = Math.max(1, Math.floor(hz.width / 16));
+          for (let i = 0; i < cnt; i++) {
+            const sx = hz.x + i * 16;
+            ctx.beginPath();
+            ctx.moveTo(sx, hz.y + 20);
+            ctx.lineTo(sx + 8, hz.y);
+            ctx.lineTo(sx + 16, hz.y + 20);
+            ctx.closePath();
+            ctx.fill();
+          }
         }
         if (isSel) {
           ctx.strokeStyle = '#facc15';
           ctx.lineWidth = 2;
-          ctx.strokeRect(hz.x, hz.y, hz.width, 20);
+          ctx.strokeRect(hz.x, hz.y, hz.width, 24);
         }
       }
 
-      // 6. 怪物
+      // 6. 怪物 & BOSS
       for (const en of draft.enemies) {
         const isSel = selected?.category === 'enemy' && selected.id === en.id;
+        const isBoss = en.kind === 'boss_shogun' || en.kind === 'boss_oni';
+        const ew = isBoss ? 64 : 32;
+        const eh = isBoss ? 64 : 36;
         if (en.kind === 'walker' && en.patrolRange > 0) {
           ctx.strokeStyle = 'rgba(248, 113, 113, 0.4)';
           ctx.setLineDash([4, 4]);
@@ -485,15 +528,24 @@ export function EditorCanvas({ onCursorWorldChange, disableKeyboardPan = false, 
               ? '#ec4899'
               : en.kind === 'charger'
                 ? '#f97316'
-                : '#a855f7';
-        ctx.fillRect(en.x, en.y, 32, 36);
+                : en.kind === 'boss_shogun'
+                  ? '#7e22ce'
+                  : en.kind === 'boss_oni'
+                    ? '#dc2626'
+                    : '#a855f7';
+        ctx.fillRect(en.x, en.y, ew, eh);
+        if (isBoss) {
+          ctx.strokeStyle = '#facc15';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(en.x, en.y, ew, eh);
+        }
         ctx.fillStyle = '#ffffff';
-        ctx.font = '10px system-ui';
+        ctx.font = isBoss ? 'bold 11px system-ui' : '10px system-ui';
         ctx.fillText(en.kind.toUpperCase(), en.x, en.y - 4);
         if (isSel) {
           ctx.strokeStyle = '#facc15';
           ctx.lineWidth = 2;
-          ctx.strokeRect(en.x - 2, en.y - 2, 36, 40);
+          ctx.strokeRect(en.x - 2, en.y - 2, ew + 4, eh + 4);
         }
       }
 

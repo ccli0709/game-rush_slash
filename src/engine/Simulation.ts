@@ -43,6 +43,8 @@ function createInitialPlayer(startX: number, startY: number): PlayerState {
     invincibleTimer: 0,
     dashTimer: 0,
     overdriveTimer: 0,
+    poisonTimer: 0,
+    poisonTickTimer: 0,
   };
 }
 

@@ -5,6 +5,9 @@ import {
   GRAVITY,
   JUMP_VELOCITY,
   MAX_FALL_SPEED,
+  VOLCANO_CYCLE_SEC,
+  VOLCANO_ERUPT_START_SEC,
+  VOLCANO_WARN_START_SEC,
 } from './constants.ts';
 
 export interface WeaponStats {
@@ -220,4 +223,33 @@ export function computeJumpArcPoints(
   }
 
   return points;
+}
+
+export type VolcanoPhase = 'idle' | 'warning' | 'erupting';
+
+/**
+ * 依遊戲時間與火山 X 座標計算週期相位（確保渲染與傷害判定完全同步）。
+ */
+export function getVolcanoPhase(timeSec: number, hazardX: number): {
+  phase: VolcanoPhase;
+  progress: number;
+} {
+  const offset = ((hazardX * 0.017) % VOLCANO_CYCLE_SEC + VOLCANO_CYCLE_SEC) % VOLCANO_CYCLE_SEC;
+  const t = (timeSec + offset) % VOLCANO_CYCLE_SEC;
+  if (t >= VOLCANO_ERUPT_START_SEC) {
+    return {
+      phase: 'erupting',
+      progress: (t - VOLCANO_ERUPT_START_SEC) / (VOLCANO_CYCLE_SEC - VOLCANO_ERUPT_START_SEC),
+    };
+  }
+  if (t >= VOLCANO_WARN_START_SEC) {
+    return {
+      phase: 'warning',
+      progress: (t - VOLCANO_WARN_START_SEC) / (VOLCANO_ERUPT_START_SEC - VOLCANO_WARN_START_SEC),
+    };
+  }
+  return {
+    phase: 'idle',
+    progress: t / VOLCANO_WARN_START_SEC,
+  };
 }

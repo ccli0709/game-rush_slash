@@ -4,6 +4,7 @@ import {
   GRID_SIZE,
   LevelSchema,
   type EnemyKind,
+  type HazardKind,
   type LevelData,
   type PlatformType,
   type TreasureKind,
@@ -15,10 +16,14 @@ export type EditorTool =
   | 'platform_solid'
   | 'platform_oneway'
   | 'spike'
+  | 'poison'
+  | 'volcano'
   | 'enemy_walker'
   | 'enemy_flyer'
   | 'enemy_charger'
   | 'enemy_turret'
+  | 'enemy_boss_shogun'
+  | 'enemy_boss_oni'
   | 'treasure_weapon_core'
   | 'treasure_ultimate_core'
   | 'treasure_heal'
@@ -54,7 +59,7 @@ interface EditorStoreState {
 
   updateDraftMeta: (patch: Partial<LevelData>) => void;
   addPlatform: (x: number, y: number, width: number, height: number, type: PlatformType) => void;
-  addHazard: (x: number, y: number, width: number) => void;
+  addHazard: (x: number, y: number, width: number, kind?: HazardKind) => void;
   addEnemy: (kind: EnemyKind, x: number, y: number) => void;
   addTreasure: (kind: TreasureKind, x: number, y: number) => void;
   updateSelectedEntity: (patch: Record<string, unknown>) => void;
@@ -152,7 +157,7 @@ export const useEditorStore = create<EditorStoreState>()(
           };
         }),
 
-      addHazard: (x, y, width) =>
+      addHazard: (x, y, width, kind = 'spike') =>
         setState((s) => {
           const id = `h-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
           return {
@@ -160,7 +165,7 @@ export const useEditorStore = create<EditorStoreState>()(
               ...s.draft,
               hazards: [
                 ...s.draft.hazards,
-                { id, kind: 'spike', x, y, width: Math.max(16, width) },
+                { id, kind, x, y, width: Math.max(16, width) },
               ],
             },
             selected: { category: 'hazard', id },
@@ -171,12 +176,20 @@ export const useEditorStore = create<EditorStoreState>()(
       addEnemy: (kind, x, y) =>
         setState((s) => {
           const id = `e-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+          const defaultHp =
+            kind === 'boss_oni'
+              ? 160
+              : kind === 'boss_shogun'
+                ? 120
+                : kind === 'turret'
+                  ? 24
+                  : 14;
           return {
             draft: {
               ...s.draft,
               enemies: [
                 ...s.draft.enemies,
-                { id, kind, x, y, hp: kind === 'turret' ? 24 : 14, patrolRange: kind === 'walker' ? 96 : 0 },
+                { id, kind, x, y, hp: defaultHp, patrolRange: kind === 'walker' ? 96 : 0 },
               ],
             },
             selected: { category: 'enemy', id },

@@ -32,6 +32,7 @@ export interface HudSnapshot {
   weaponLevel: number;
   ultimateLevel: number;
   overdriveTimer: number;
+  poisonTimer: number;
   score: number;
   distance: number;
   combo: number;
@@ -128,15 +129,51 @@ export function GameHUD({
             }}
           >
           {/* HP */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
-            {Array.from({ length: hud.maxHp }).map((_, i) => (
-              <Heart
-                key={i}
-                size={18}
-                fill={i < hud.hp ? '#f43f5e' : 'transparent'}
-                color={i < hud.hp ? '#fb7185' : '#475569'}
-              />
-            ))}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8, flexWrap: 'wrap' }}>
+            {Array.from({ length: hud.maxHp }).map((_, i) => {
+              const full = hud.hp >= i + 1;
+              const half = !full && hud.hp >= i + 0.5;
+              return (
+                <span key={i} style={{ position: 'relative', display: 'inline-flex', width: 18, height: 18 }}>
+                  <Heart
+                    size={18}
+                    fill={full ? '#f43f5e' : 'transparent'}
+                    color={full || half ? '#fb7185' : '#475569'}
+                  />
+                  {half && (
+                    <span
+                      style={{
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        width: 9,
+                        height: 18,
+                        overflow: 'hidden',
+                        display: 'inline-flex',
+                      }}
+                    >
+                      <Heart size={18} fill="#f43f5e" color="#fb7185" />
+                    </span>
+                  )}
+                </span>
+              );
+            })}
+            {hud.poisonTimer > 0 && (
+              <span
+                style={{
+                  marginLeft: 4,
+                  fontSize: 11,
+                  fontWeight: 700,
+                  color: '#4ade80',
+                  background: 'rgba(21, 128, 61, 0.35)',
+                  border: '1px solid rgba(74, 222, 128, 0.5)',
+                  padding: '2px 6px',
+                  borderRadius: 4,
+                }}
+              >
+                中毒 {hud.poisonTimer.toFixed(1)}s
+              </span>
+            )}
             {hud.overdriveTimer > 0 && (
               <span
                 style={{

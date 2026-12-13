@@ -38,6 +38,10 @@ export interface PlayerState {
   dashTimer: number;
   /** Lv.3+ 極限超載剩餘時間 */
   overdriveTimer: number;
+  /** 毒池持續中毒剩餘時間 */
+  poisonTimer: number;
+  /** 毒池下次扣血倒數 */
+  poisonTickTimer: number;
 }
 
 export interface ActiveEnemy {

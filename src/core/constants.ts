@@ -31,6 +31,17 @@ export const HITSTOP_LIGHT_FRAMES = 2;
 export const HITSTOP_KILL_FRAMES = 3;
 export const HITSTOP_ULTIMATE_FRAMES = 5;
 
+/** 障礙物傷害與計時參數 */
+export const SPIKE_DAMAGE = 1;
+export const POISON_DAMAGE = 0.5;
+export const POISON_DURATION_SEC = 3.0;
+export const POISON_TICK_SEC = 0.9;
+export const VOLCANO_DAMAGE = 2;
+export const VOLCANO_CYCLE_SEC = 3.2;
+export const VOLCANO_WARN_START_SEC = 1.5;
+export const VOLCANO_ERUPT_START_SEC = 2.2;
+export const VOLCANO_ERUPT_HEIGHT = 160;
+
 /** 集氣基礎值 */
 export const ENERGY_ON_HIT = 8;
 export const ENERGY_ON_KILL = 15;

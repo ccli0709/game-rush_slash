@@ -10,6 +10,9 @@ function getEnemyDimensions(kind: LevelData['enemies'][number]['kind']): { width
       return { width: 36, height: 36 };
     case 'turret':
       return { width: 32, height: 38 };
+    case 'boss_shogun':
+    case 'boss_oni':
+      return { width: 64, height: 64 };
     case 'walker':
     default:
       return { width: 30, height: 36 };

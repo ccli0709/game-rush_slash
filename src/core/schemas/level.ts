@@ -14,7 +14,14 @@ export const PlatformSchema = z.object({
 });
 export type Platform = z.infer<typeof PlatformSchema>;
 
-export const EnemyKindSchema = z.enum(['walker', 'flyer', 'charger', 'turret']);
+export const EnemyKindSchema = z.enum([
+  'walker',
+  'flyer',
+  'charger',
+  'turret',
+  'boss_shogun',
+  'boss_oni',
+]);
 export type EnemyKind = z.infer<typeof EnemyKindSchema>;
 
 export const EnemySpawnSchema = z.object({
@@ -38,9 +45,12 @@ export const TreasureSpawnSchema = z.object({
 });
 export type TreasureSpawn = z.infer<typeof TreasureSpawnSchema>;
 
+export const HazardKindSchema = z.enum(['spike', 'poison', 'volcano']);
+export type HazardKind = z.infer<typeof HazardKindSchema>;
+
 export const HazardSchema = z.object({
   id: z.string().min(1),
-  kind: z.literal('spike'),
+  kind: HazardKindSchema.default('spike'),
   x: z.number(),
   y: z.number(),
   width: z.number().min(16),

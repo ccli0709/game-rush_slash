@@ -2,8 +2,10 @@ import { Application, Container, Graphics, Sprite, Texture, TilingSprite } from 
 import type { SimulationState } from '../engine/index.ts';
 import {
   getBgThemeMeta,
+  getVolcanoPhase,
   getWeaponStats,
   TEXTURE_SLOTS,
+  VOLCANO_ERUPT_HEIGHT,
   type BgThemeId,
   type TextureKey,
   type TextureMap,
@@ -470,6 +472,99 @@ export class PixiStage {
     g.clear();
     for (const h of state.hazards) {
       if (h.x + h.width < minX || h.x > maxX) continue;
+      if (h.kind === 'poison') {
+        // 毒池：暗綠毒液池 + 亮綠波紋 + 冒泡動畫
+        g.roundRect(h.x, h.y + 4, h.width, 20, 6).fill({ color: 0x15803d, alpha: 0.78 });
+        g.roundRect(h.x + 2, h.y + 3, Math.max(8, h.width - 4), 7, 4).fill({
+          color: 0x4ade80,
+          alpha: 0.55 + Math.sin(state.timeSec * 5 + h.x) * 0.15,
+        });
+        g.rect(h.x, h.y + 20, h.width, 3).fill({ color: 0x22c55e, alpha: 0.4 });
+        const bubbleCount = Math.max(2, Math.floor(h.width / 22));
+        for (let i = 0; i < bubbleCount; i++) {
+          const phase = (state.timeSec * 1.6 + i * 0.73 + h.x * 0.03) % 1;
+          const bx = h.x + 10 + ((i + 0.5) / bubbleCount) * Math.max(8, h.width - 20);
+          const by = h.y + 16 - phase * 22;
+          const br = 2 + Math.sin(phase * Math.PI) * 3.5;
+          g.circle(bx, by, br)
+            .fill({ color: 0x86efac, alpha: (1 - phase) * 0.85 })
+            .stroke({ width: 1, color: 0xdcfce7, alpha: (1 - phase) * 0.9 });
+        }
+        continue;
+      }
+
+      if (h.kind === 'volcano') {
+        // 火山：岩石火山口 + 紅橙蓄力警告 + 間歇向上噴發岩漿柱
+        const { phase, progress } = getVolcanoPhase(state.timeSec, h.x);
+        const cx = h.x + h.width / 2;
+        const rumble = phase === 'warning' ? Math.sin(state.timeSec * 48) * (1.5 + progress * 2) : 0;
+
+        // 火山錐底座
+        g.moveTo(h.x - 4 + rumble, h.y + 24)
+          .lineTo(h.x + h.width * 0.22 + rumble, h.y)
+          .lineTo(h.x + h.width * 0.78 + rumble, h.y)
+          .lineTo(h.x + h.width + 4 + rumble, h.y + 24)
+          .closePath()
+          .fill({ color: 0x292524 })
+          .stroke({ width: 2, color: phase === 'idle' ? 0x57534e : 0xef4444 });
+
+        // 火山口岩漿輝光
+        g.roundRect(h.x + h.width * 0.2, h.y - 2, h.width * 0.6, 8, 4).fill({
+          color: phase === 'erupting' ? 0xfef08a : phase === 'warning' ? 0xf97316 : 0xb91c1c,
+          alpha: phase === 'idle' ? 0.65 : 0.95,
+        });
+
+        if (phase === 'warning') {
+          // 噴發前向上冒出的紅橙警示火花與微弱光柱
+          g.rect(h.x + 8, h.y - 28 * progress - 8, Math.max(8, h.width - 16), 28 * progress + 8).fill({
+            color: 0xf97316,
+            alpha: 0.18 + progress * 0.22,
+          });
+          for (let i = 0; i < 3; i++) {
+            const sp = (state.timeSec * 3.5 + i * 0.4 + h.x) % 1;
+            g.circle(cx + (i - 1) * 10, h.y - 4 - sp * 42, 3 * (1 - sp * 0.5)).fill({
+              color: 0xfacc15,
+              alpha: (1 - sp) * 0.9,
+            });
+          }
+        } else if (phase === 'erupting') {
+          // 噴發中：高壓向上岩漿柱
+          const colH =
+            VOLCANO_ERUPT_HEIGHT *
+            (progress < 0.12 ? progress / 0.12 : progress > 0.85 ? (1 - progress) / 0.15 : 1);
+          const colW = Math.max(16, h.width - 8);
+          const colX = cx - colW / 2;
+          const colY = h.y - colH;
+          const wobble = Math.sin(state.timeSec * 36 + h.x) * 3;
+
+          // 外層紅暈
+          g.roundRect(colX - 5 + wobble * 0.4, colY - 6, colW + 10, colH + 10, 10).fill({
+            color: 0xef4444,
+            alpha: 0.42,
+          });
+          // 中層橘紅岩漿
+          g.roundRect(colX + wobble * 0.6, colY, colW, colH + 4, 8).fill({
+            color: 0xf97316,
+            alpha: 0.88,
+          });
+          // 內層黃白核心
+          g.roundRect(cx - colW * 0.24 + wobble, colY + 6, colW * 0.48, Math.max(8, colH - 4), 6).fill({
+            color: 0xfef08a,
+            alpha: 0.92,
+          });
+          // 頂端飛濺火球
+          for (let i = 0; i < 4; i++) {
+            const pT = (state.timeSec * 4.5 + i * 0.28 + h.x) % 1;
+            const spread = (i - 1.5) * 14 * pT;
+            g.circle(cx + spread, colY - 4 - Math.sin(pT * Math.PI) * 26, 3.5 * (1 - pT * 0.5)).fill({
+              color: i % 2 === 0 ? 0xfacc15 : 0xef4444,
+              alpha: 1 - pT * 0.8,
+            });
+          }
+        }
+        continue;
+      }
+
       const sp = this.getHazardSprite(hIdx++, tex.hazard_spike);
       sp.position.set(h.x, h.y);
       sp.width = h.width;
@@ -585,7 +680,11 @@ export class PixiStage {
             ? 'enemy_flyer'
             : e.kind === 'charger'
               ? 'enemy_charger'
-              : 'enemy_turret';
+              : e.kind === 'boss_shogun'
+                ? 'boss_shogun'
+                : e.kind === 'boss_oni'
+                  ? 'boss_oni'
+                  : 'enemy_turret';
       const sp = this.getEntitySprite(sIdx++, tex[key]);
       sp.anchor.set(0.5, 0.5);
 
@@ -626,6 +725,18 @@ export class PixiStage {
           scaleX = 1 + breath * 0.04;
           scaleY = 1 - breath * 0.04;
         }
+      } else if (e.kind === 'boss_shogun' || e.kind === 'boss_oni') {
+        const isShogun = e.kind === 'boss_shogun';
+        const breath = Math.sin(state.timeSec * 5 + e.spawnX * 0.01);
+        drawY += breath * 4;
+        scaleX = 1 + breath * 0.04;
+        scaleY = 1 - breath * 0.04;
+        const interval = isShogun ? 1.7 : 1.4;
+        if (e.triggered && e.aiTimer > interval - 0.35) {
+          // 攻擊前蓄力微震與前傾
+          drawX += Math.sin(state.timeSec * 50) * 2.5;
+          rot = -0.08;
+        }
       } else {
         // turret：攻擊蓄力脈動 + 發射後座力
         if (e.aiTimer > 1.55) {
@@ -657,20 +768,26 @@ export class PixiStage {
 
       if (this.haloTexture) {
         const halo = this.getHaloSprite(hIdx++);
+        const isBoss = e.kind === 'boss_shogun' || e.kind === 'boss_oni';
         const isThreat =
-          (e.kind === 'charger' && e.triggered) || (e.kind === 'turret' && e.aiTimer > 1.55);
-        const haloSize = Math.max(e.width, e.height) * (isThreat ? 2.65 : 2.35);
+          isBoss ||
+          (e.kind === 'charger' && e.triggered) ||
+          (e.kind === 'turret' && e.aiTimer > 1.55);
+        const haloSize = Math.max(e.width, e.height) * (isBoss ? 2.4 : isThreat ? 2.65 : 2.35);
         halo.position.set(drawX, drawY);
         halo.width = haloSize;
         halo.height = haloSize;
-        halo.tint = 0xef4444;
-        halo.alpha = isThreat ? 0.55 : 0.38;
+        halo.tint = isBoss ? 0xdc2626 : 0xef4444;
+        halo.alpha = isBoss ? 0.56 : isThreat ? 0.55 : 0.38;
       }
 
-      if (e.hp < e.maxHp) {
+      if (e.hp < e.maxHp || e.kind === 'boss_shogun' || e.kind === 'boss_oni') {
+        const isBoss = e.kind === 'boss_shogun' || e.kind === 'boss_oni';
         const ratio = Math.max(0, e.hp / e.maxHp);
-        g.rect(e.x, e.y - 8, e.width, 4).fill({ color: 0x1e293b });
-        g.rect(e.x, e.y - 8, e.width * ratio, 4).fill({ color: 0xf43f5e });
+        const barH = isBoss ? 6 : 4;
+        const barY = isBoss ? e.y - 12 : e.y - 8;
+        g.rect(e.x, barY, e.width, barH).fill({ color: 0x1e293b });
+        g.rect(e.x, barY, e.width * ratio, barH).fill({ color: isBoss ? 0xc084fc : 0xf43f5e });
       }
     }
 
@@ -729,6 +846,23 @@ export class PixiStage {
         color: 0xfacc15,
         alpha: 0.7,
       });
+    }
+
+    if (p.poisonTimer > 0) {
+      const pcx = p.x + p.width / 2;
+      const pcy = p.y + p.height / 2;
+      g.circle(pcx, pcy, 24 + Math.sin(state.timeSec * 10) * 3).stroke({
+        width: 2,
+        color: 0x4ade80,
+        alpha: 0.65,
+      });
+      for (let i = 0; i < 2; i++) {
+        const bt = (state.timeSec * 2 + i * 0.5) % 1;
+        g.circle(pcx + (i === 0 ? -12 : 12), pcy + 12 - bt * 28, 3 * (1 - bt * 0.4)).fill({
+          color: 0x86efac,
+          alpha: (1 - bt) * 0.85,
+        });
+      }
     }
 
     const blinkHide = p.invincibleTimer > 0 && !isDashing && Math.floor(state.timeSec * 24) % 2 === 0;
