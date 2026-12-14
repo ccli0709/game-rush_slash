@@ -1,4 +1,11 @@
-import type { EnemyKind, Hazard, LevelData, Platform, TreasureKind } from '../core/index.ts';
+import type {
+  EnemyKind,
+  EnemyStatsMap,
+  Hazard,
+  LevelData,
+  Platform,
+  TreasureKind,
+} from '../core/index.ts';
 
 export interface PlayerInput {
   /** 跳躍鍵目前是否按住（用於可變高度） */
@@ -59,6 +66,7 @@ export interface ActiveEnemy {
   vy: number;
   hp: number;
   maxHp: number;
+  damage: number;
   patrolRange: number;
   facing: -1 | 1;
   aiTimer: number;
@@ -97,6 +105,7 @@ export interface EnemyProjectile {
   vx: number;
   vy: number;
   radius: number;
+  damage: number;
   ttl: number;
 }
 
@@ -149,6 +158,8 @@ export interface SimulationState {
   projectiles: EnemyProjectile[];
   /** Chunk 池（僅無限模式使用） */
   chunkPool: LevelData[];
+  /** 怪物/BOSS 基準屬性覆寫表（來自貼圖管理） */
+  enemyStats: EnemyStatsMap;
   /** 本幀產生的事件（供 Renderer / SynthAudio 消費） */
   events: GameEvent[];
 }

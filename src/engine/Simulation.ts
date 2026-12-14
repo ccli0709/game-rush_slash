@@ -5,7 +5,7 @@ import {
   PLAYER_HEIGHT,
   PLAYER_WIDTH,
 } from '../core/index.ts';
-import type { LevelData } from '../core/index.ts';
+import type { EnemyStatsMap, LevelData } from '../core/index.ts';
 import { appendLevelEntities, ensureEndlessChunksAhead } from './ChunkMixer.ts';
 import { stepCombat } from './Combat.ts';
 import { stepEnemies } from './EnemyAI.ts';
@@ -17,6 +17,7 @@ export interface SimulationOptions {
   startY?: number;
   viewportWidth?: number;
   viewportHeight?: number;
+  enemyStats?: EnemyStatsMap;
 }
 
 function createInitialPlayer(startX: number, startY: number): PlayerState {
@@ -90,6 +91,7 @@ export function createStageSimulation(
     slashWaves: [],
     projectiles: [],
     chunkPool: [],
+    enemyStats: options?.enemyStats ?? {},
     events: [],
   };
 
@@ -149,6 +151,7 @@ export function createEndlessSimulation(
     slashWaves: [],
     projectiles: [],
     chunkPool: chunks.filter((c) => c.mode === 'chunk' && c.chunkMeta !== undefined),
+    enemyStats: options?.enemyStats ?? {},
     events: [],
   };
 

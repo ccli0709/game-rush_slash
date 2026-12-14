@@ -128,6 +128,7 @@ describe('Engine Combat, Upgrades & Ultimate', () => {
       vx: -100,
       vy: 0,
       radius: 7,
+      damage: 1,
       ttl: 3,
     });
 

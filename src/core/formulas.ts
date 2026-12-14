@@ -9,6 +9,7 @@ import {
   VOLCANO_ERUPT_START_SEC,
   VOLCANO_WARN_START_SEC,
 } from './constants.ts';
+import type { EnemyBaseStats, EnemyKind, EnemyStatsMap } from './schemas/level.ts';
 
 export interface WeaponStats {
   level: number;
@@ -251,5 +252,49 @@ export function getVolcanoPhase(timeSec: number, hazardX: number): {
   return {
     phase: 'idle',
     progress: t / VOLCANO_WARN_START_SEC,
+  };
+}
+
+/**
+ * 怪物與 BOSS 難度 1 基準屬性（血量 / 傷害）。
+ */
+export const DEFAULT_ENEMY_BASE_STATS: Record<EnemyKind, EnemyBaseStats> = {
+  walker: { hp: 14, damage: 1 },
+  flyer: { hp: 14, damage: 1 },
+  charger: { hp: 14, damage: 1 },
+  turret: { hp: 24, damage: 1 },
+  boss_shogun: { hp: 120, damage: 1 },
+  boss_oni: { hp: 160, damage: 1.5 },
+};
+
+/**
+ * 取得指定怪物/BOSS 的基準屬性（優先採用貼圖管理覆寫值）。
+ */
+export function getEnemyBaseStats(
+  kind: EnemyKind,
+  overrides?: EnemyStatsMap,
+): EnemyBaseStats {
+  const custom = overrides?.[kind];
+  const fallback = DEFAULT_ENEMY_BASE_STATS[kind];
+  if (!custom) return { ...fallback };
+  return {
+    hp: Math.max(1, Math.round(custom.hp)),
+    damage: Math.max(0.5, Math.round(custom.damage * 2) / 2),
+  };
+}
+
+/**
+ * 依關卡難度（1~5）縮放怪物/BOSS 的實際血量與傷害：
+ * - 血量：每階 +35%（1.00 / 1.35 / 1.70 / 2.05 / 2.40）
+ * - 傷害：每階 +25%，四捨五入至 0.5 心
+ */
+export function calcScaledEnemyStats(
+  base: EnemyBaseStats,
+  difficulty: number,
+): EnemyBaseStats {
+  const d = Math.min(5, Math.max(1, Math.round(difficulty || 1)));
+  return {
+    hp: Math.max(1, Math.round(base.hp * (1 + (d - 1) * 0.35))),
+    damage: Math.max(0.5, Math.round(base.damage * (1 + (d - 1) * 0.25) * 2) / 2),
   };
 }

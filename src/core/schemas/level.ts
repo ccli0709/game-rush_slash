@@ -75,6 +75,15 @@ export type LevelTheme = z.infer<typeof LevelThemeSchema>;
 export const LevelModeSchema = z.enum(['stage', 'chunk']);
 export type LevelMode = z.infer<typeof LevelModeSchema>;
 
+export const EnemyBaseStatsSchema = z.object({
+  hp: z.number().int().min(1),
+  damage: z.number().min(0.5),
+});
+export type EnemyBaseStats = z.infer<typeof EnemyBaseStatsSchema>;
+
+export const EnemyStatsMapSchema = z.record(z.string(), EnemyBaseStatsSchema).default({});
+export type EnemyStatsMap = z.infer<typeof EnemyStatsMapSchema>;
+
 export const LevelSchema = z
   .object({
     id: z.string().min(1),
@@ -82,6 +91,7 @@ export const LevelSchema = z
     mode: LevelModeSchema,
     goalX: z.number().positive().optional(),
     chunkMeta: ChunkMetaSchema.optional(),
+    difficulty: z.number().int().min(1).max(5).default(1),
     spawnY: z.number().default(360),
     theme: LevelThemeSchema.default({
       bgColor: '#090d16',
@@ -116,5 +126,6 @@ export const ProjectDataSchema = z.object({
   stages: z.array(LevelSchema).default([]),
   chunks: z.array(LevelSchema).default([]),
   textures: z.record(z.string(), z.string()).default({}),
+  enemyStats: EnemyStatsMapSchema,
 });
 export type ProjectData = z.infer<typeof ProjectDataSchema>;

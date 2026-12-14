@@ -106,9 +106,12 @@ export function GameCanvas() {
     const pixi = new PixiStage();
     let sim: SimulationState;
     if (playConfig.mode === 'endless' || !stageData) {
-      sim = createEndlessSimulation(project.chunks);
+      sim = createEndlessSimulation(project.chunks, { enemyStats: project.enemyStats });
     } else {
-      sim = createStageSimulation(stageData, { startX: playConfig.startX });
+      sim = createStageSimulation(stageData, {
+        startX: playConfig.startX,
+        enemyStats: project.enemyStats,
+      });
     }
 
     setHud(extractHud(sim));

@@ -362,7 +362,7 @@ export function stepCombat(state: SimulationState, input: PlayerInput): void {
 
     for (const enemy of state.enemies) {
       if (enemy.alive && rectsOverlap(player, enemy)) {
-        hitDamage = SPIKE_DAMAGE;
+        hitDamage = enemy.damage;
         break;
       }
     }
@@ -429,7 +429,7 @@ export function stepCombat(state: SimulationState, input: PlayerInput): void {
           height: proj.radius * 2,
         };
         if (rectsOverlap(player, projRect)) {
-          hitDamage = SPIKE_DAMAGE;
+          hitDamage = proj.damage;
           state.projectiles.splice(i, 1);
           break;
         }

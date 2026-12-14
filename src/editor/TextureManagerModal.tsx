@@ -2,7 +2,11 @@ import { useRef, useState } from 'react';
 import { Download, Image as ImageIcon, RotateCcw, Save, Upload, X } from 'lucide-react';
 import {
   BG_THEMES,
+  DEFAULT_ENEMY_BASE_STATS,
+  getEnemyBaseStats,
   TEXTURE_SLOTS,
+  type EnemyKind,
+  type EnemyStatsMap,
   type TextureCategory,
   type TextureKey,
   type TextureMap,
@@ -11,9 +15,19 @@ import { getDefaultTextureDataUrl } from '../renderer/defaultTextures.ts';
 
 interface TextureManagerModalProps {
   initialTextures: TextureMap;
-  onSave: (nextTextures: TextureMap) => Promise<void>;
+  initialEnemyStats?: EnemyStatsMap;
+  onSave: (nextTextures: TextureMap, nextEnemyStats: EnemyStatsMap) => Promise<void>;
   onClose: () => void;
 }
+
+const TEXTURE_KEY_TO_ENEMY_KIND: Partial<Record<TextureKey, EnemyKind>> = {
+  enemy_walker: 'walker',
+  enemy_flyer: 'flyer',
+  enemy_charger: 'charger',
+  enemy_turret: 'turret',
+  boss_shogun: 'boss_shogun',
+  boss_oni: 'boss_oni',
+};
 
 const TABS: Array<{ key: TextureCategory; label: string }> = [
   { key: 'background', label: '背景' },
@@ -42,10 +56,20 @@ function downloadDataUrl(filename: string, dataUrl: string): void {
 
 export function TextureManagerModal({
   initialTextures,
+  initialEnemyStats,
   onSave,
   onClose,
 }: TextureManagerModalProps) {
   const [draft, setDraft] = useState<TextureMap>(() => ({ ...initialTextures }));
+  const [statsDraft, setStatsDraft] = useState<EnemyStatsMap>(() => {
+    const out: EnemyStatsMap = {};
+    if (initialEnemyStats) {
+      for (const [k, v] of Object.entries(initialEnemyStats)) {
+        out[k] = { ...v };
+      }
+    }
+    return out;
+  });
   const [activeTab, setActiveTab] = useState<TextureCategory>('background');
   const [activeKey, setActiveKey] = useState<TextureKey | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -87,12 +111,30 @@ export function TextureManagerModal({
 
   const handleResetAll = () => {
     setDraft({});
-    showMsg('已全部重設為 SFC 影子傳說預設貼圖（請記得儲存）');
+    setStatsDraft({});
+    showMsg('已全部重設為預設貼圖與怪物屬性（請記得儲存）');
   };
 
   const handleSave = async () => {
-    await onSave(draft);
-    showMsg('已儲存貼圖設定至專案！');
+    await onSave(draft, statsDraft);
+    showMsg('已儲存貼圖與屬性設定至專案！');
+  };
+
+  const updateEnemyStat = (kind: EnemyKind, field: 'hp' | 'damage', value: number) => {
+    setStatsDraft((prev) => {
+      const base = getEnemyBaseStats(kind, prev);
+      const nextVal =
+        field === 'hp'
+          ? Math.max(1, Math.round(value || DEFAULT_ENEMY_BASE_STATS[kind].hp))
+          : Math.max(0.5, Math.round((value || DEFAULT_ENEMY_BASE_STATS[kind].damage) * 2) / 2);
+      return {
+        ...prev,
+        [kind]: {
+          ...base,
+          [field]: nextVal,
+        },
+      };
+    });
   };
 
   const currentSlots = TEXTURE_SLOTS.filter((s) => s.category === activeTab);
@@ -161,6 +203,37 @@ export function TextureManagerModal({
           <span>建議 {slot.defaultWidth}×{slot.defaultHeight}</span>
           <span>{slot.key}</span>
         </div>
+
+        {TEXTURE_KEY_TO_ENEMY_KIND[slot.key] && (() => {
+          const enemyKind = TEXTURE_KEY_TO_ENEMY_KIND[slot.key]!;
+          const stats = getEnemyBaseStats(enemyKind, statsDraft);
+          return (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 11, color: '#94a3b8' }}>
+                血量 (HP)
+                <input
+                  type="number"
+                  min={1}
+                  step={1}
+                  value={stats.hp}
+                  onChange={(e) => updateEnemyStat(enemyKind, 'hp', Number(e.target.value))}
+                  style={statInputStyle}
+                />
+              </label>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 11, color: '#94a3b8' }}>
+                傷害 (心)
+                <input
+                  type="number"
+                  min={0.5}
+                  step={0.5}
+                  value={stats.damage}
+                  onChange={(e) => updateEnemyStat(enemyKind, 'damage', Number(e.target.value))}
+                  style={statInputStyle}
+                />
+              </label>
+            </div>
+          );
+        })()}
 
         <div style={{ display: 'flex', gap: 6 }}>
           <button
@@ -343,6 +416,22 @@ export function TextureManagerModal({
             </div>
           )}
 
+          {(activeTab === 'enemy' || activeTab === 'boss') && (
+            <div
+              style={{
+                marginBottom: 14,
+                padding: '8px 14px',
+                borderRadius: 8,
+                background: 'rgba(15, 23, 42, 0.85)',
+                border: '1px solid #334155',
+                color: '#cbd5e1',
+                fontSize: 12,
+              }}
+            >
+              以下為 <strong style={{ color: '#facc15' }}>難度 1 基準值</strong>；實際進入關卡後會隨關卡難度（1~5）自動縮放：血量每階 +35%、傷害每階 +25%（四捨五入至 0.5 心）。
+            </div>
+          )}
+
           {activeTab === 'background' ? (
             BG_THEMES.map((theme) => {
               const themeSlots = currentSlots.filter(
@@ -401,4 +490,15 @@ const btnStyle: React.CSSProperties = {
   color: '#e2e8f0',
   fontSize: 12,
   cursor: 'pointer',
+};
+
+const statInputStyle: React.CSSProperties = {
+  background: '#0f172a',
+  border: '1px solid #334155',
+  color: '#f8fafc',
+  borderRadius: 6,
+  padding: '4px 6px',
+  fontSize: 12,
+  width: '100%',
+  boxSizing: 'border-box',
 };

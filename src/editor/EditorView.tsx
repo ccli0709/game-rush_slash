@@ -557,15 +557,34 @@ export default function EditorView() {
           </label>
 
           {draft.mode === 'stage' ? (
-            <label style={labelStyle}>
-              終點 X (goalX)
-              <input
-                type="number"
-                value={draft.goalX ?? 2400}
-                onChange={(e) => updateDraftMeta({ goalX: Math.max(320, Number(e.target.value) || 320) })}
-                style={inputStyle}
-              />
-            </label>
+            <>
+              <label style={labelStyle}>
+                終點 X (goalX)
+                <input
+                  type="number"
+                  value={draft.goalX ?? 2400}
+                  onChange={(e) =>
+                    updateDraftMeta({ goalX: Math.max(320, Number(e.target.value) || 320) })
+                  }
+                  style={inputStyle}
+                />
+              </label>
+              <label style={labelStyle}>
+                關卡難度 (1~5)
+                <input
+                  type="number"
+                  min={1}
+                  max={5}
+                  value={draft.difficulty ?? 1}
+                  onChange={(e) =>
+                    updateDraftMeta({
+                      difficulty: Math.min(5, Math.max(1, Number(e.target.value) || 1)),
+                    })
+                  }
+                  style={inputStyle}
+                />
+              </label>
+            </>
           ) : (
             draft.chunkMeta && (
               <>
@@ -732,9 +751,14 @@ export default function EditorView() {
       {showTextureManager && (
         <TextureManagerModal
           initialTextures={project.textures}
-          onSave={async (nextTextures) => {
-            await saveProject({ ...project, textures: nextTextures });
-            showToast('貼圖設定已儲存並套用至遊戲！');
+          initialEnemyStats={project.enemyStats}
+          onSave={async (nextTextures, nextEnemyStats) => {
+            await saveProject({
+              ...project,
+              textures: nextTextures,
+              enemyStats: nextEnemyStats,
+            });
+            showToast('貼圖與怪物/BOSS 屬性設定已儲存並套用！');
           }}
           onClose={() => setShowTextureManager(false)}
         />

@@ -65,6 +65,7 @@ export function stepEnemies(state: SimulationState): void {
             vx: ((targetX - originX) / len) * speed,
             vy: ((targetY - originY) / len) * speed,
             radius: 7,
+            damage: enemy.damage,
             ttl: 3.5,
           });
         }
@@ -122,6 +123,7 @@ export function stepEnemies(state: SimulationState): void {
               vx: -340,
               vy: Math.max(-90, Math.min(90, (targetY - originY) * 0.8)),
               radius: 10,
+              damage: enemy.damage,
               ttl: 3.0,
             });
           } else {
@@ -138,6 +140,7 @@ export function stepEnemies(state: SimulationState): void {
                 vx: Math.cos(ang) * speed,
                 vy: Math.sin(ang) * speed,
                 radius: 10,
+                damage: enemy.damage,
                 ttl: 3.2,
               });
             }

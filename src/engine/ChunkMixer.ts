@@ -1,5 +1,9 @@
-import { isChunkReachable } from '../core/index.ts';
-import type { LevelData } from '../core/index.ts';
+import {
+  calcScaledEnemyStats,
+  getEnemyBaseStats,
+  isChunkReachable,
+  type LevelData,
+} from '../core/index.ts';
 import type { ActiveEnemy, ActiveTreasure, SimulationState } from './types.ts';
 
 function getEnemyDimensions(kind: LevelData['enemies'][number]['kind']): { width: number; height: number } {
@@ -41,8 +45,15 @@ export function appendLevelEntities(state: SimulationState, level: LevelData, of
     });
   }
 
+  const difficulty =
+    level.mode === 'chunk' ? (level.chunkMeta?.difficulty ?? 1) : (level.difficulty ?? 1);
+
   for (const e of level.enemies) {
     const dim = getEnemyDimensions(e.kind);
+    const configured = getEnemyBaseStats(e.kind, state.enemyStats);
+    const hasOverride = state.enemyStats?.[e.kind] !== undefined;
+    const baseHp = hasOverride ? configured.hp : e.hp;
+    const scaled = calcScaledEnemyStats({ hp: baseHp, damage: configured.damage }, difficulty);
     const enemy: ActiveEnemy = {
       id: `${seqPrefix}-${e.id}`,
       kind: e.kind,
@@ -54,8 +65,9 @@ export function appendLevelEntities(state: SimulationState, level: LevelData, of
       height: dim.height,
       vx: 0,
       vy: 0,
-      hp: e.hp,
-      maxHp: e.hp,
+      hp: scaled.hp,
+      maxHp: scaled.hp,
+      damage: scaled.damage,
       patrolRange: e.patrolRange,
       facing: -1,
       aiTimer: 0,
